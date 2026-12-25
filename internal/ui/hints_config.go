@@ -106,8 +106,8 @@ func (a *App) popupPageHint(section, action, verb string, page, total int) strin
 	return fmt.Sprintf("%s %s  page %d/%d", hintLabel(key), verb, page, total)
 }
 
-// hints renders the available semantic footer specifications.
-func (a *App) hints() []string { return a.baseHints() }
+// Hints renders the available semantic footer specifications.
+func (a *App) Hints() []string { return a.BaseHints() }
 
 func (a *App) configuredHint(section, action, verb string) string {
 	return a.renderHint(hint(section, action, verb))

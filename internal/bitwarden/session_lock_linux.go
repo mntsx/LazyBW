@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func lockSession(dir string, nonblocking bool) (*os.File, error) {
+func LockSession(dir string, nonblocking bool) (*os.File, error) {
 	file, err := os.OpenFile(filepath.Join(dir, ".lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, err
@@ -25,7 +25,7 @@ func lockSession(dir string, nonblocking bool) (*os.File, error) {
 	return file, nil
 }
 
-func releaseSessionLock(file *os.File) {
+func ReleaseSessionLock(file *os.File) {
 	if file == nil {
 		return
 	}

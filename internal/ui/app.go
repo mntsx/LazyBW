@@ -24,33 +24,33 @@ import (
 type App struct {
 	busyFlag, backupActive, noticeActive      atomic.Bool
 	authReconnectActive                       atomic.Bool
-	feedbackActive, exitRequested             atomic.Bool
+	FeedbackActive, ExitRequested             atomic.Bool
 	serveRecoveryActive                       atomic.Bool
-	jobsPending                               atomic.Int32
+	JobsPending                               atomic.Int32
 	quitDiscardConfirmed                      atomic.Bool
 	networkChecking                           atomic.Bool
 	S                                         *State
-	gui                                       *gocui.Gui
-	cancel                                    context.CancelFunc
+	Gui                                       *gocui.Gui
+	Cancel                                    context.CancelFunc
 	closed                                    chan struct{}
-	dialogY, dialogX, dialogW, dialogH        int
-	sideY                                     [4]int
-	sideH                                     [4]int
-	leftWidth                                 int
-	itemScroll, contentScroll                 int
+	DialogY, DialogX, DialogW, DialogH        int
+	SideY                                     [4]int
+	SideH                                     [4]int
+	LeftWidth                                 int
+	itemScroll, ContentScroll                 int
 	sideScroll                                [4]int
-	itemX, itemW, contentX, contentW, detailX int
-	detailW                                   int
+	ItemX, ItemW, ContentX, ContentW, DetailX int
+	DetailW                                   int
 	renderWidth, renderHeight                 int
-	detailY, detailH                          int
-	terminalBS                                byte
-	nativeWordKeys                            []terminalkeys.Binding
-	submitFlash                               submitFlashTarget
-	backupJobs                                chan struct{}
-	backupMu                                  sync.Mutex
-	backupPending                             *backupJob
+	DetailY, DetailH                          int
+	TerminalBS                                byte
+	NativeWordKeys                            []terminalkeys.Binding
+	SubmitFlash                               submitFlashTarget
+	BackupJobs                                chan struct{}
+	BackupMu                                  sync.Mutex
+	BackupPending                             *BackupJob
 	registrationInProgress                    bool
-	backupDue                                 time.Time
+	BackupDue                                 time.Time
 	endpointChecker                           func(context.Context, string) bool
 	connectionFailureSince                    time.Time
 	connectionFailureRegion                   string
@@ -66,7 +66,7 @@ func New(s *State) *App { return &App{S: s, closed: make(chan struct{})} }
 
 // Run owns terminal initialization and all direct gocui operations.
 func (a *App) Run() error {
-	a.nativeWordKeys = terminalkeys.Register()
+	a.NativeWordKeys = terminalkeys.Register()
 	g, err := gocui.NewGui(gocui.OutputTrue, true)
 	if err != nil {
 		return err
@@ -88,7 +88,7 @@ func (a *App) Run() error {
 	stopSignals := terminalsecurity.RestoreOnTermination(terminalCleanup)
 	defer stopSignals()
 	defer terminalCleanup()
-	a.gui = g
+	a.Gui = g
 	if err := a.S.ProtectMaster(); err != nil {
 		return err
 	}
@@ -106,13 +106,13 @@ func (a *App) Run() error {
 	g.Mouse = true
 	g.Cursor = false
 	ctx, cancel := context.WithCancel(context.Background())
-	a.cancel = cancel
+	a.Cancel = cancel
 	defer cancel()
-	g.SetManagerFunc(a.layout)
+	g.SetManagerFunc(a.Layout)
 	if err := a.bind(g); err != nil {
 		return err
 	}
-	a.backupJobs = make(chan struct{}, 1)
+	a.BackupJobs = make(chan struct{}, 1)
 	go a.backupWorker(ctx)
 	go a.checkOfflineStartup(ctx)
 	go a.monitorConnection(ctx)
@@ -130,13 +130,13 @@ func (a *App) Run() error {
 				if ticks%5 != 0 && !a.busyFlag.Load() &&
 					!a.authReconnectActive.Load() &&
 					!a.backupActive.Load() && !a.noticeActive.Load() &&
-					!a.feedbackActive.Load() {
+					!a.FeedbackActive.Load() {
 					continue
 				}
 				g.Update(func(*gocui.Gui) error {
-					if a.feedbackActive.Load() &&
+					if a.FeedbackActive.Load() &&
 						time.Now().After(a.S.KeyFeedbackExpires) {
-						a.feedbackActive.Store(false)
+						a.FeedbackActive.Store(false)
 					}
 					if !a.S.NoticeUntil.IsZero() && time.Now().After(a.S.NoticeUntil) {
 						a.S.Notice = ""
@@ -162,12 +162,12 @@ func (a *App) Run() error {
 
 // startup queues state changes on gocui's event loop in the running application.
 func (a *App) startup(ctx context.Context, g *gocui.Gui, autoLogin bool) {
-	a.startupWithUpdates(ctx, g.Update, autoLogin)
+	a.StartupWithUpdates(ctx, g.Update, autoLogin)
 }
 
-// startupWithUpdates also supports a synchronous updater in unit tests.
+// StartupWithUpdates also supports a synchronous updater in unit tests.
 // The production updater is gocui.Update, which queues callbacks asynchronously.
-func (a *App) startupWithUpdates(
+func (a *App) StartupWithUpdates(
 	ctx context.Context,
 	update func(func(*gocui.Gui) error),
 	autoLogin bool,
@@ -330,7 +330,7 @@ func (a *App) loadVault(ctx context.Context, g *gocui.Gui) {
 		return nil
 	})
 }
-func (a *App) layout(g *gocui.Gui) error {
+func (a *App) Layout(g *gocui.Gui) error {
 	w, h := g.Size()
 	if w < 8 || h < 8 {
 		return nil
@@ -346,7 +346,7 @@ func (a *App) layout(g *gocui.Gui) error {
 		v.Frame = false
 		v.Editable = true
 		v.Wrap = false
-		v.Editor = gocui.EditorFunc(a.editEvent)
+		v.Editor = gocui.EditorFunc(a.EditEvent)
 		_, _ = g.SetCurrentView("canvas")
 	}
 	a.busyFlag.Store(a.S.Busy)
@@ -357,8 +357,8 @@ func (a *App) layout(g *gocui.Gui) error {
 	c := NewCanvas(w, h)
 	c.Theme(a.S.Config.Colors)
 	if a.S.QuitWhenSaved && a.S.Popup != nil && a.S.Popup.Blocking {
-		drawMainBorders(c, nil, nil, -1)
-		a.popupRender(c)
+		DrawMainBorders(c, nil, nil, -1)
+		a.PopupRender(c)
 		v.Clear()
 		_, _ = fmt.Fprint(v, c.Render())
 		g.Cursor = false
@@ -370,35 +370,35 @@ func (a *App) layout(g *gocui.Gui) error {
 		if it := a.S.SelectedItem(); it != nil &&
 			(it.Raw["reprompt"] == 1 || it.Raw["reprompt"] == float64(1)) &&
 			a.S.RepromptApprovedID != it.ID() {
-			a.startReprompt(it.ID())
+			a.StartReprompt(it.ID())
 		}
 	}
 	switch a.S.Screen {
 	case AuthChecking:
-		a.startupRender(c)
+		a.StartupRender(c)
 	case AuthOffline:
 		a.offlineRender(c)
 	case AuthClient, AuthMaster:
-		a.authRender(c)
+		a.AuthRender(c)
 	case Workspace:
-		a.mainRender(c)
+		a.MainRender(c)
 	}
 	if a.S.Popup != nil {
-		a.popupRender(c)
+		a.PopupRender(c)
 	}
 	if a.S.Screen == Workspace && a.S.Mode == Edit && a.S.DetailMaximized {
-		a.detailPopupRender(c)
+		a.DetailPopupRender(c)
 	}
 	if a.S.Mode == DialogServer &&
 		(a.S.Screen == AuthClient || a.S.Screen == AuthMaster || a.S.Screen == AuthOffline) {
-		a.serverPickerRender(c)
+		a.ServerPickerRender(c)
 	}
 	if a.S.Mode == DialogBackend &&
 		(a.S.Screen == AuthClient || a.S.Screen == AuthMaster || a.S.Screen == AuthOffline) {
 		a.backendPickerRender(c)
 	}
 	if a.S.Popup == nil && a.S.Screen == Workspace && a.S.Mode >= DialogCreate && a.S.Mode <= DialogReprompt {
-		a.createRender(c)
+		a.CreateRender(c)
 	}
 	v.Clear()
 	_, _ = fmt.Fprint(v, c.Render())
@@ -409,14 +409,14 @@ func (a *App) layout(g *gocui.Gui) error {
 			// starting encryption and displaying the backup spinner.
 			time.Sleep(40 * time.Millisecond)
 			g.Update(func(*gocui.Gui) error {
-				if !a.exitRequested.Load() && !a.shutdownRequested.Load() {
-					a.queueBackup()
+				if !a.ExitRequested.Load() && !a.shutdownRequested.Load() {
+					a.QueueBackup()
 				}
 				return nil
 			})
 		}()
 	}
-	cx, cy, visible := a.editCaretPoint(w, h)
+	cx, cy, visible := a.EditCaretPoint(w, h)
 	g.Cursor = visible && cx >= 0 && cx < w && cy >= 0 && cy < h
 	if g.Cursor {
 		_ = v.SetCursorUnrestricted(cx, cy)
@@ -428,13 +428,13 @@ func (a *App) layout(g *gocui.Gui) error {
 // The full-width footer and optional API hint are anchored near the bottom;
 // the form itself stays centered independently of terminal height.
 type authLayout struct {
-	fieldX, fieldWidth                  int
-	firstY, secondY                     int
-	enterX, quitX, buttonY, buttonWidth int
-	footerY, tipY                       int
+	FieldX, FieldWidth                  int
+	FirstY, SecondY                     int
+	EnterX, QuitX, ButtonY, ButtonWidth int
+	FooterY, TipY                       int
 }
 
-func authGeometry(w, h int, screen Screen) authLayout {
+func AuthGeometry(w, h int, screen Screen) authLayout {
 	fieldWidth := min(54, max(12, w-8))
 	buttonWidth := 12
 	// Keep the button pair *exactly* symmetric, even on terminals with an
@@ -477,10 +477,10 @@ func authGeometry(w, h int, screen Screen) authLayout {
 		first++
 	}
 	return authLayout{
-		fieldX: (w - fieldWidth) / 2, fieldWidth: fieldWidth,
-		firstY: first, secondY: second, enterX: buttonsX,
-		quitX: w - buttonsX - buttonWidth, buttonY: buttonY,
-		buttonWidth: buttonWidth, footerY: footerY, tipY: tipY,
+		FieldX: (w - fieldWidth) / 2, FieldWidth: fieldWidth,
+		FirstY: first, SecondY: second, EnterX: buttonsX,
+		QuitX: w - buttonsX - buttonWidth, ButtonY: buttonY,
+		ButtonWidth: buttonWidth, FooterY: footerY, TipY: tipY,
 	}
 }
 
@@ -508,7 +508,7 @@ func (a *App) loadingPanelAt(c *Canvas, message string, y int) {
 	textWidth := len([]rune(message)) + 3
 	start := x + (width-textWidth)/2
 	c.Text(start, y+1, string(frames[a.S.Spinner%len(frames)]), CBlue, CBlack)
-	c.Text(start+2, y+1, minWidth(message, width-6), CBlue, CBlack)
+	c.Text(start+2, y+1, MinWidth(message, width-6), CBlue, CBlack)
 }
 
 // authHints renders key combinations and descriptions with deliberately
@@ -531,16 +531,16 @@ func authHints(c *Canvas, y int, hint string) {
 	}
 }
 
-// serverPickerGeometry matches the centered list used for creating items.
-func serverPickerGeometry(w, h int) (int, int, int, int) {
+// ServerPickerGeometry matches the centered list used for creating items.
+func ServerPickerGeometry(w, h int) (int, int, int, int) {
 	width := min(56, w-6)
 	height := min(10, h-4)
 	return (w - width) / 2, max(1, (h-height)/2), width, height
 }
 
-// serverPickerRender only enables endpoints whose HTTPS checks completed.
-func (a *App) serverPickerRender(c *Canvas) {
-	x, y, w, h := serverPickerGeometry(c.W, c.H)
+// ServerPickerRender only enables endpoints whose HTTPS checks completed.
+func (a *App) ServerPickerRender(c *Canvas) {
+	x, y, w, h := ServerPickerGeometry(c.W, c.H)
 	c.Fill(x, y, w, h, ' ', CWhite, CDefault)
 	drawDialogBorder(c, x, y, w, h)
 	c.Text(x+2, y+1, "Select Bitwarden server", CBBlue, CDefault)
@@ -564,7 +564,7 @@ func (a *App) serverPickerRender(c *Canvas) {
 			fg = CBBlack
 		}
 		c.Fill(x+3, row, w-6, 1, ' ', fg, bg)
-		glyph := a.icon("authentication", "server")
+		glyph := a.Icon("authentication", "server")
 		labelX := x + 4
 		if glyph != "" {
 			c.Text(labelX, row, glyph, icon, bg)
@@ -584,7 +584,7 @@ func (a *App) serverPickerRender(c *Canvas) {
 // backendPickerRender mirrors the server selector while exposing only the two
 // supported Bitwarden transports. Unavailable choices are intentionally inert.
 func (a *App) backendPickerRender(c *Canvas) {
-	x, y, w, h := serverPickerGeometry(c.W, c.H)
+	x, y, w, h := ServerPickerGeometry(c.W, c.H)
 	c.Fill(x, y, w, h, ' ', CWhite, CDefault)
 	drawDialogBorder(c, x, y, w, h)
 	c.Text(x+2, y+1, "Select backend mode", CBBlue, CDefault)
@@ -600,7 +600,7 @@ func (a *App) backendPickerRender(c *Canvas) {
 		}
 		c.Fill(x+3, row, w-6, 1, ' ', fg, bg)
 		labelX := x + 4
-		if glyph := a.icon("authentication", "backend"); glyph != "" {
+		if glyph := a.Icon("authentication", "backend"); glyph != "" {
 			c.Text(labelX, row, glyph, icon, bg)
 			labelX += 2
 		}
@@ -612,14 +612,14 @@ func (a *App) backendPickerRender(c *Canvas) {
 		a.configuredHint("backend_picker", "cancel", "cancel")))
 }
 
-func (a *App) startupRender(c *Canvas) {
+func (a *App) StartupRender(c *Canvas) {
 	a.loadingPanel(c, a.S.BusyMessage)
-	drawMainBorders(c, nil, nil, -1)
+	DrawMainBorders(c, nil, nil, -1)
 }
 
-// authOfflineButtons centers the pair while preserving the original gap.
-func authOfflineButtons(w int) (int, int, int, int) {
-	leftWidth := symmetricButtonWidth("ACCESS LOCAL VAULT", 20)
+// AuthOfflineButtons centers the pair while preserving the original gap.
+func AuthOfflineButtons(w int) (int, int, int, int) {
+	leftWidth := SymmetricButtonWidth("ACCESS LOCAL VAULT", 20)
 	rightWidth := 12
 	gap := 4
 	if w%2 != 0 {
@@ -629,9 +629,9 @@ func authOfflineButtons(w int) (int, int, int, int) {
 	return leftX, leftWidth, leftX + leftWidth + gap, rightWidth
 }
 
-func (a *App) authRender(c *Canvas) {
+func (a *App) AuthRender(c *Canvas) {
 	s := a.S
-	g := authGeometry(c.W, c.H, s.Screen)
+	g := AuthGeometry(c.W, c.H, s.Screen)
 	connectionLost := !s.LocalMode && !s.ServerConnected
 	title := "Bitwarden API credentials"
 	if s.Screen == AuthMaster {
@@ -645,7 +645,7 @@ func (a *App) authRender(c *Canvas) {
 	if connectionLost {
 		iconColor = CRed
 	}
-	serverIcon := a.icon("authentication", "server")
+	serverIcon := a.Icon("authentication", "server")
 	leftLabelX := 2
 	if serverIcon != "" {
 		c.Text(leftLabelX, 1, serverIcon, iconColor, CDefault)
@@ -657,9 +657,9 @@ func (a *App) authRender(c *Canvas) {
 	}
 	label := strings.ToUpper(s.Server) + " (" + serverDomain + ")"
 	rightLabel := "AES-256-GCM / " + s.CLI.Cipher.Backend()
-	rightIcon := a.icon("authentication", "encryption")
+	rightIcon := a.Icon("authentication", "encryption")
 	if s.LocalMode {
-		rightIcon = a.icon("authentication", "local_vault")
+		rightIcon = a.Icon("authentication", "local_vault")
 		rightLabel = s.LocalReplicaCreated
 	}
 	rightWidth := utf8.RuneCountInString(rightLabel)
@@ -682,14 +682,14 @@ func (a *App) authRender(c *Canvas) {
 			if leftLabelX+utf8.RuneCountInString(second) < c.W-2 {
 				c.Text(leftLabelX, 2, second, CWhite, CDefault)
 			} else {
-				c.Text(leftLabelX, 2, minWidth("("+path+")", c.W-leftLabelX-2), CWhite, CDefault)
+				c.Text(leftLabelX, 2, MinWidth("("+path+")", c.W-leftLabelX-2), CWhite, CDefault)
 				c.Text(leftLabelX, 3, algorithm, CWhite, CDefault)
 			}
 		}
 	} else {
 		c.Text(leftLabelX, 1, label, CWhite, CDefault)
 		backendX := 2
-		if backendIcon := a.icon("authentication", "backend"); backendIcon != "" {
+		if backendIcon := a.Icon("authentication", "backend"); backendIcon != "" {
 			c.Text(backendX, 2, backendIcon, CBlue, CDefault)
 			backendX += 2
 		}
@@ -707,44 +707,44 @@ func (a *App) authRender(c *Canvas) {
 
 	// Anchor the informational heading to the upper input, not the screen.
 	// It starts at the left edge of the upper field on either auth form.
-	title = minWidth(title, g.fieldWidth)
+	title = MinWidth(title, g.FieldWidth)
 	if !connectionLost {
-		c.Text(g.fieldX, max(1, g.firstY-2), title, CBlue, CDefault)
+		c.Text(g.FieldX, max(1, g.FirstY-2), title, CBlue, CDefault)
 	}
 
 	if connectionLost {
 		// The unavailable endpoint must never receive credentials.
 	} else if s.Screen == AuthClient {
-		a.authField(c, g.fieldX, g.firstY, g.fieldWidth,
+		a.authField(c, g.FieldX, g.FirstY, g.FieldWidth,
 			"Client id", s.AuthID, s.AuthFocus == 0, false)
-		a.authField(c, g.fieldX, g.secondY, g.fieldWidth,
+		a.authField(c, g.FieldX, g.SecondY, g.FieldWidth,
 			"Client secret", s.AuthSecret, s.AuthFocus == 1, !s.AuthVisible)
 	} else {
-		a.authField(c, g.fieldX, g.firstY, g.fieldWidth,
+		a.authField(c, g.FieldX, g.FirstY, g.FieldWidth,
 			"Master password", s.MasterText(), s.AuthFocus == 0, !s.AuthVisible)
 	}
 	mx, my := -1, -1
-	if a.gui != nil {
-		mx, my = a.gui.MousePosition()
+	if a.Gui != nil {
+		mx, my = a.Gui.MousePosition()
 	}
 	if connectionLost {
-		leftX, leftW, rightX, rightW := authOfflineButtons(c.W)
+		leftX, leftW, rightX, rightW := AuthOfflineButtons(c.W)
 		hovered := func(x, width int) bool {
-			return mx >= x && mx < x+width && my >= g.buttonY-1 && my <= g.buttonY+1
+			return mx >= x && mx < x+width && my >= g.ButtonY-1 && my <= g.ButtonY+1
 		}
-		a.authButton(c, leftX, g.buttonY, leftW, "ACCESS LOCAL VAULT", CBlue,
+		a.AuthButton(c, leftX, g.ButtonY, leftW, "ACCESS LOCAL VAULT", CBlue,
 			s.AuthFocus == 2, hovered(leftX, leftW))
-		a.authButton(c, rightX, g.buttonY, rightW, "QUIT", CRed,
+		a.AuthButton(c, rightX, g.ButtonY, rightW, "QUIT", CRed,
 			s.AuthFocus == 3, hovered(rightX, rightW))
 	} else {
 		hovered := func(x int) bool {
-			return mx >= x && mx < x+g.buttonWidth && my >= g.buttonY-1 && my <= g.buttonY+1
+			return mx >= x && mx < x+g.ButtonWidth && my >= g.ButtonY-1 && my <= g.ButtonY+1
 		}
-		a.authButton(c, g.enterX, g.buttonY, g.buttonWidth, "AUTH", CGreen,
-			s.AuthFocus == 2 || a.submitFlash == submitFlashAuth,
-			hovered(g.enterX) && a.submitFlash != submitFlashAuth)
-		a.authButton(c, g.quitX, g.buttonY, g.buttonWidth, "QUIT", CRed,
-			s.AuthFocus == 3, hovered(g.quitX))
+		a.AuthButton(c, g.EnterX, g.ButtonY, g.ButtonWidth, "AUTH", CGreen,
+			s.AuthFocus == 2 || a.SubmitFlash == SubmitFlashAuth,
+			hovered(g.EnterX) && a.SubmitFlash != SubmitFlashAuth)
+		a.AuthButton(c, g.QuitX, g.ButtonY, g.ButtonWidth, "QUIT", CRed,
+			s.AuthFocus == 3, hovered(g.QuitX))
 	}
 
 	section, revealAction := "authentication", "reveal_secret"
@@ -762,43 +762,43 @@ func (a *App) authRender(c *Canvas) {
 
 	if !a.textEntryActive() && !s.KeyFeedbackExpires.IsZero() &&
 		time.Now().Before(s.KeyFeedbackExpires) {
-		c.Text(1, g.footerY, s.KeyFeedback, CHintKey, CDefault)
+		c.Text(1, g.FooterY, s.KeyFeedback, CHintKey, CDefault)
 		color := CHintAction
 		if s.KeyFeedbackAction == "unbound" {
 			color = CRed
 		}
-		c.Text(2+utf8.RuneCountInString(s.KeyFeedback), g.footerY,
+		c.Text(2+utf8.RuneCountInString(s.KeyFeedback), g.FooterY,
 			s.KeyFeedbackAction, color, CDefault)
 	} else {
-		authHints(c, g.footerY, hints)
+		authHints(c, g.FooterY, hints)
 	}
 
-	if !connectionLost && s.Screen == AuthMaster && g.tipY >= 0 {
+	if !connectionLost && s.Screen == AuthMaster && g.TipY >= 0 {
 		if s.LocalWarning != "" {
-			authInfoBox(c, g.tipY, s.LocalWarning, CRed)
+			authInfoBox(c, g.TipY, s.LocalWarning, CRed)
 		} else if !s.LocalMode && !s.Config.Local.SaveVault {
-			authInfoBox(c, g.tipY,
+			authInfoBox(c, g.TipY,
 				"Hint. Configure local replication in settings.jsonc for offline passwords",
 				CWhite)
 		}
 	}
-	if !connectionLost && s.Screen == AuthClient && g.tipY >= 0 {
+	if !connectionLost && s.Screen == AuthClient && g.TipY >= 0 {
 		hint := "Hint. Sign in automatically configuring API credentials in settings.json"
-		authInfoBox(c, g.tipY, hint, CWhite)
+		authInfoBox(c, g.TipY, hint, CWhite)
 	}
 	if s.Notice != "" {
-		noticeY := min(c.H-4, g.buttonY+3)
+		noticeY := min(c.H-4, g.ButtonY+3)
 		c.Text(max(0, (c.W-len([]rune(s.Notice)))/2), noticeY,
-			minWidth(s.Notice, c.W-2), CRed, CDefault)
+			MinWidth(s.Notice, c.W-2), CRed, CDefault)
 	}
 	if s.Busy || connectionLost {
-		limitY := g.footerY
+		limitY := g.FooterY
 		if s.Screen == AuthClient {
-			limitY = g.tipY
+			limitY = g.TipY
 		}
 		// Place the three-line spinner in the available band between the
 		// bottom of the buttons and the top of the hints/API tip.
-		startY := g.buttonY + 4
+		startY := g.ButtonY + 4
 		endY := limitY - 3
 		spinnerY := startY
 		if endY >= startY {
@@ -812,7 +812,7 @@ func (a *App) authRender(c *Canvas) {
 	}
 	// Keep the frame flush against the terminal edges; the form remains
 	// independent of these single-cell borders.
-	drawMainBorders(c, nil, nil, -1)
+	DrawMainBorders(c, nil, nil, -1)
 }
 
 // authInfoBox draws the shared three-row information box below authentication.
@@ -824,7 +824,7 @@ func authInfoBox(c *Canvas, y int, message string, foreground int) {
 	boxX := (c.W - boxWidth) / 2
 	c.Fill(boxX, y, boxWidth, 3, ' ', CWhite, CBlack)
 	c.Text(boxX+max(1, (boxWidth-utf8.RuneCountInString(message))/2), y+1,
-		minWidth(message, boxWidth-2), foreground, CBlack)
+		MinWidth(message, boxWidth-2), foreground, CBlack)
 }
 
 func (a *App) authField(c *Canvas, x, y, w int, hint, value string, focused, mask bool) {
@@ -841,9 +841,9 @@ func (a *App) authField(c *Canvas, x, y, w int, hint, value string, focused, mas
 		foreground = CBlack
 	} // normal.black placeholder
 	if focused && value != "" {
-		text, _ = visibleText(text, a.S.Caret, w)
+		text, _ = VisibleText(text, a.S.Caret, w)
 	}
-	c.Text(x, y, minWidth(text, w), foreground, CDefault)
+	c.Text(x, y, MinWidth(text, w), foreground, CDefault)
 	underline := CBBlack
 	if focused {
 		underline = CBlue
@@ -855,7 +855,7 @@ func (a *App) authField(c *Canvas, x, y, w int, hint, value string, focused, mas
 
 const (
 	buttonTopCapGlyph = '▂'
-	buttonAccentGlyph = '▃'
+	ButtonAccentGlyph = '▃'
 )
 
 // buttonStyle centralizes the visual treatment shared by every button. Color
@@ -878,18 +878,18 @@ func (style buttonStyle) draw(c *Canvas, x, y, w int, label string, selected, ho
 	}
 	c.Fill(x, y, w, 1, ' ', fg, bg)
 	c.Text(x+max(1, (w-len(label))/2), y, label, fg, bg)
-	c.Line(x, y+1, w, buttonAccentGlyph, buttonAccent(style.color, hover), bg)
+	c.Line(x, y+1, w, ButtonAccentGlyph, buttonAccent(style.color, hover), bg)
 }
 
-// authButton adds the authentication form's fractional top padding to the
+// AuthButton adds the authentication form's fractional top padding to the
 // shared button design.
-func (a *App) authButton(c *Canvas, x, y, w int, label string, color int, selected, hover bool) {
+func (a *App) AuthButton(c *Canvas, x, y, w int, label string, color int, selected, hover bool) {
 	buttonStyle{color: color, topCap: true}.draw(c, x, y, w, label, selected, hover)
 }
 
-// symmetricButtonWidth preserves equal whitespace on both sides of a label.
+// SymmetricButtonWidth preserves equal whitespace on both sides of a label.
 // When the requested width has the wrong parity, only the right edge shrinks.
-func symmetricButtonWidth(label string, requested int) int {
+func SymmetricButtonWidth(label string, requested int) int {
 	labelWidth := utf8.RuneCountInString(label)
 	width := max(requested, labelWidth+2)
 	if (width-labelWidth)%2 != 0 {
@@ -898,9 +898,9 @@ func symmetricButtonWidth(label string, requested int) int {
 	return width
 }
 
-// button uses the shared design without the authentication form's top cap.
-func (a *App) button(c *Canvas, x, y, w int, label string, color int, selected, hover bool) {
-	buttonStyle{color: color}.draw(c, x, y, symmetricButtonWidth(label, w), label, selected, hover)
+// Button uses the shared design without the authentication form's top cap.
+func (a *App) Button(c *Canvas, x, y, w int, label string, color int, selected, hover bool) {
+	buttonStyle{color: color}.draw(c, x, y, SymmetricButtonWidth(label, w), label, selected, hover)
 }
 
 // buttonColors derives the body palette from the button's interaction state.
@@ -946,13 +946,13 @@ func popupConfirmationButtonBounds(p *Popup, x, width int) (yesX, yesWidth, noX,
 		noLabel = "CANCEL"
 	}
 	yesX = x + 4
-	yesWidth = symmetricButtonWidth(yesLabel, max(14, utf8.RuneCountInString(yesLabel)+4))
+	yesWidth = SymmetricButtonWidth(yesLabel, max(14, utf8.RuneCountInString(yesLabel)+4))
 	noX = x + width - max(17, utf8.RuneCountInString(noLabel)+6)
-	noWidth = symmetricButtonWidth(noLabel, max(13, utf8.RuneCountInString(noLabel)+4))
+	noWidth = SymmetricButtonWidth(noLabel, max(13, utf8.RuneCountInString(noLabel)+4))
 	return
 }
 
-func (a *App) popupRender(c *Canvas) {
+func (a *App) PopupRender(c *Canvas) {
 	p := a.S.Popup
 	if p != nil && p.RemoteReview != nil {
 		a.remoteReviewRender(c)
@@ -975,29 +975,29 @@ func (a *App) popupRender(c *Canvas) {
 	height = min(height, max(1, c.H-3))
 	x := (c.W - w) / 2
 	y := (c.H - height) / 2
-	a.dialogX, a.dialogY, a.dialogW, a.dialogH = x, y, w, height
+	a.DialogX, a.DialogY, a.DialogW, a.DialogH = x, y, w, height
 	c.Fill(x, y, w, height, ' ', CWhite, CDefault)
 	drawDialogBorder(c, x, y, w, height)
 	c.Text(x+2, y+1, p.Title, CBBlue, CDefault)
-	c.Text(x+2, y+3, minWidth(p.Question, w-4), CWhite, CDefault)
+	c.Text(x+2, y+3, MinWidth(p.Question, w-4), CWhite, CDefault)
 	if p.Acknowledge {
 		label := p.AcknowledgeText
 		if label == "" {
 			label = "OK"
 		}
-		width := symmetricButtonWidth(label, 10)
+		width := SymmetricButtonWidth(label, 10)
 		by := y + height - 4
 		bx := x + (w-width)/2
 		mx, my := -1, -1
-		if a.gui != nil {
-			mx, my = a.gui.MousePosition()
+		if a.Gui != nil {
+			mx, my = a.Gui.MousePosition()
 		}
-		a.button(c, bx, by, width, label, CBlue, true, my >= by && my <= by+1 && mx >= bx && mx < bx+width)
+		a.Button(c, bx, by, width, label, CBlue, true, my >= by && my <= by+1 && mx >= bx && mx < bx+width)
 		return
 	}
 	if p.Blocking {
 		spinner := []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
-		message, color := shutdownProgress(a.S, a.closingSession.Load())
+		message, color := ShutdownProgress(a.S, a.closingSession.Load())
 		c.Text(x+3, y+5, fmt.Sprintf("%c %s", spinner[a.S.Spinner%len(spinner)], message), color, CDefault)
 		return
 	}
@@ -1008,14 +1008,14 @@ func (a *App) popupRender(c *Canvas) {
 			break
 		}
 		line := p.Lines[idx]
-		printed := minWidth(line, w-6)
+		printed := MinWidth(line, w-6)
 		// Preserve the operation marker if the item name is too long.
 		if utf8.RuneCountInString(line) > w-6 && len([]rune(line)) >= 3 {
 			all := []rune(line)
 			marker := all[len(all)-1]
 			if (marker == 'N' || marker == 'M' || marker == 'D') &&
 				string(all[len(all)-3:len(all)-1]) == "  " {
-				printed = minWidth(line, w-9) + "  " + string(marker)
+				printed = MinWidth(line, w-9) + "  " + string(marker)
 			}
 		}
 		c.Text(x+3, y+5+k, printed, CWhite, CDefault)
@@ -1055,16 +1055,16 @@ func (a *App) popupRender(c *Canvas) {
 	}
 	buttonY := y + height - 4
 	mx, my := -1, -1
-	if a.gui != nil {
-		mx, my = a.gui.MousePosition()
+	if a.Gui != nil {
+		mx, my = a.Gui.MousePosition()
 	}
 	yesX, yesWidth, noX, noWidth := popupConfirmationButtonBounds(p, x, w)
-	a.button(c, yesX, buttonY, yesWidth, yesLabel, yes, p.Yes,
+	a.Button(c, yesX, buttonY, yesWidth, yesLabel, yes, p.Yes,
 		my >= buttonY && my <= buttonY+1 && mx >= yesX && mx < yesX+yesWidth)
-	a.button(c, noX, buttonY, noWidth, noLabel, no, !p.Yes,
+	a.Button(c, noX, buttonY, noWidth, noLabel, no, !p.Yes,
 		my >= buttonY && my <= buttonY+1 && mx >= noX && mx < noX+noWidth)
 }
-func (a *App) createRender(c *Canvas) {
+func (a *App) CreateRender(c *Canvas) {
 	s := a.S
 	if s.Mode == DialogReprompt {
 		w := min(66, c.W-4)
@@ -1136,7 +1136,7 @@ func (a *App) createRender(c *Canvas) {
 		}()
 	}(), CBBlue, CDefault)
 	if isCreationNameMode(s.Mode) {
-		counter, color, show := inputLengthCounter(s.Input, s.InputEncryptedLimit)
+		counter, color, show := InputLengthCounter(s.Input, s.InputEncryptedLimit)
 		counterWidth := utf8.RuneCountInString(counter)
 		if show && w >= counterWidth+20 {
 			c.Text(x+w-counterWidth-2, y+1, counter, color, CDefault)
@@ -1152,14 +1152,14 @@ func (a *App) createRender(c *Canvas) {
 			icons = append(icons, a.itemIcon(typeID))
 		}
 		types = append(types, "Cancel")
-		icons = append(icons, a.icon("dialogs", "cancel"))
+		icons = append(icons, a.Icon("dialogs", "cancel"))
 		selected := s.NewType
 		if s.Mode == DialogLinkedChoice {
 			types = nil
 			icons = nil
 			for _, target := range vault.Schema().LinkedTargets {
 				types = append(types, target.Name)
-				icons = append(icons, a.icon("dialogs", "linked_field"))
+				icons = append(icons, a.Icon("dialogs", "linked_field"))
 			}
 			selected = s.LinkedIndex
 		}
@@ -1186,7 +1186,7 @@ func (a *App) createRender(c *Canvas) {
 			selected = s.ChoiceIndex
 		}
 		if s.Mode == DialogFieldType {
-			options := fieldOptions(s.SelectedItem())
+			options := FieldOptions(s.SelectedItem())
 			types = make([]string, 0, len(options)+1)
 			icons = make([]string, 0, len(options)+1)
 			for _, option := range options {
@@ -1194,16 +1194,16 @@ func (a *App) createRender(c *Canvas) {
 				icons = append(icons, a.fieldIcon(option))
 			}
 			types = append(types, "Cancel")
-			icons = append(icons, a.icon("dialogs", "cancel"))
+			icons = append(icons, a.Icon("dialogs", "cancel"))
 			selected = s.CustomType
 		} else if s.Mode == DialogWebsite {
 			types = append([]string(nil), s.CurrentField().Values...)
 			icons = make([]string, 0, len(types)+1)
 			for range types {
-				icons = append(icons, a.icon("contents", "web"))
+				icons = append(icons, a.Icon("contents", "web"))
 			}
 			types = append(types, "Cancel")
-			icons = append(icons, a.icon("dialogs", "cancel"))
+			icons = append(icons, a.Icon("dialogs", "cancel"))
 			selected = s.WebsiteIndex
 		}
 		first := 0
@@ -1240,7 +1240,7 @@ func (a *App) createRender(c *Canvas) {
 				c.Text(nameX, ry, icons[idx], iconFG, bg)
 				nameX += 3
 			}
-			c.Text(nameX, ry, minWidth(name, max(0, x+w-nameX-3)), fg, bg)
+			c.Text(nameX, ry, MinWidth(name, max(0, x+w-nameX-3)), fg, bg)
 		}
 
 	} else {
@@ -1250,23 +1250,23 @@ func (a *App) createRender(c *Canvas) {
 		}
 		a.authField(c, x+4, y+5, w-8, title, s.Input, s.FormFocus == 0, false)
 		if s.FormError != "" {
-			message := minWidth(s.FormError, w-8)
+			message := MinWidth(s.FormError, w-8)
 			messageX := x + max(1, (w-utf8.RuneCountInString(message))/2)
 			c.Text(messageX, y+7, message, CRed, CDefault)
 		}
 		mx, my := -1, -1
-		if a.gui != nil {
-			mx, my = a.gui.MousePosition()
+		if a.Gui != nil {
+			mx, my = a.Gui.MousePosition()
 		}
 		enterX := x + 9
-		enterWidth := symmetricButtonWidth("SUBMIT", 16)
-		a.button(c, enterX, y+10, enterWidth, "SUBMIT", CBlue,
-			s.FormFocus == 1 || a.submitFlash == submitFlashDialog,
+		enterWidth := SymmetricButtonWidth("SUBMIT", 16)
+		a.Button(c, enterX, y+10, enterWidth, "SUBMIT", CBlue,
+			s.FormFocus == 1 || a.SubmitFlash == SubmitFlashDialog,
 			my >= y+10 && my <= y+11 && mx >= enterX && mx < enterX+enterWidth &&
-				a.submitFlash != submitFlashDialog)
+				a.SubmitFlash != SubmitFlashDialog)
 		cancelX := x + w - 26
-		cancelWidth := symmetricButtonWidth("CANCEL", 16)
-		a.button(c, cancelX, y+10, cancelWidth, "CANCEL", CBlue, s.FormFocus == 2,
+		cancelWidth := SymmetricButtonWidth("CANCEL", 16)
+		a.Button(c, cancelX, y+10, cancelWidth, "CANCEL", CBlue, s.FormFocus == 2,
 			my >= y+10 && my <= y+11 && mx >= cancelX && mx < cancelX+cancelWidth)
 	}
 }
@@ -1280,9 +1280,9 @@ func (a *App) modalOpen() bool {
 		(a.S.Screen == Workspace && a.S.Mode >= DialogCreate && a.S.Mode <= DialogReprompt)
 }
 
-// shutdownProgress is shared by waiting, backup and session-lock dialogs.
+// ShutdownProgress is shared by waiting, backup and session-lock dialogs.
 // The text and spinner always have the same task-specific color.
-func shutdownProgress(s *State, locking bool) (string, int) {
+func ShutdownProgress(s *State, locking bool) (string, int) {
 	if locking {
 		return "Locking Bitwarden session", CRed
 	}
@@ -1295,7 +1295,7 @@ func shutdownProgress(s *State, locking bool) (string, int) {
 	return "Waiting for queued operations", CBlue
 }
 
-func (a *App) requestQuit() {
+func (a *App) RequestQuit() {
 	s := a.S
 	if a.shutdownRequested.Load() || a.modalOpen() {
 		return
@@ -1306,7 +1306,7 @@ func (a *App) requestQuit() {
 		}
 		return
 	}
-	if !s.Busy && a.jobsPending.Load() == 0 && s.Stage.Len() > 0 {
+	if !s.Busy && a.JobsPending.Load() == 0 && s.Stage.Len() > 0 {
 		a.confirm("Quit LazyBW?", "Pending edits will be lost when you exit.",
 			s.Stage.Changes(), false, true, func(ok bool) {
 				if ok {
@@ -1335,7 +1335,7 @@ func (a *App) beginWorkspaceShutdown() {
 		Question: "Waiting for pending writes and session cleanup",
 	}
 	a.S.KeyFeedbackExpires = time.Time{}
-	a.feedbackActive.Store(false)
+	a.FeedbackActive.Store(false)
 	go a.shutdownWorker()
 }
 
@@ -1345,15 +1345,15 @@ func (a *App) shutdownWorker() {
 	tick := time.NewTicker(40 * time.Millisecond)
 	defer tick.Stop()
 	for range tick.C {
-		if a.exitRequested.Load() {
+		if a.ExitRequested.Load() {
 			return
 		}
-		if a.jobsPending.Load() != 0 {
+		if a.JobsPending.Load() != 0 {
 			continue
 		}
 		ready := make(chan bool, 1)
-		a.gui.Update(func(*gocui.Gui) error {
-			if a.S.Busy || a.S.BackupBusy || a.jobsPending.Load() != 0 {
+		a.Gui.Update(func(*gocui.Gui) error {
+			if a.S.Busy || a.S.BackupBusy || a.JobsPending.Load() != 0 {
 				ready <- false
 				return nil
 			}
@@ -1388,35 +1388,35 @@ func (a *App) shutdownWorker() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	a.S.CLI.Close(ctx)
 	cancel()
-	a.gui.Update(func(*gocui.Gui) error {
+	a.Gui.Update(func(*gocui.Gui) error {
 		a.S.QuitWhenSaved = false
 		a.S.Popup = nil
 		a.close()
-		return a.quitResult(nil)
+		return a.QuitResult(nil)
 	})
 }
 
 // close requests an immediate exit. The input callback (or save completion)
 // returns ErrQuit to the event loop, without queuing another UI update.
 func (a *App) close() {
-	if !a.exitRequested.CompareAndSwap(false, true) {
+	if !a.ExitRequested.CompareAndSwap(false, true) {
 		return
 	}
-	if a.cancel != nil {
-		a.cancel()
+	if a.Cancel != nil {
+		a.Cancel()
 	}
 	// Transient input hints must never survive or postpone a quit request.
 	a.S.KeyFeedbackExpires = time.Time{}
-	a.feedbackActive.Store(false)
+	a.FeedbackActive.Store(false)
 }
 
-// quitResult propagates a confirmed quit directly to gocui's main loop.
+// QuitResult propagates a confirmed quit directly to gocui's main loop.
 // While a save/confirmation is still pending, the original result is kept.
-func (a *App) quitResult(err error) error {
+func (a *App) QuitResult(err error) error {
 	if err != nil {
 		return err
 	}
-	if a.exitRequested.Load() && a.gui != nil {
+	if a.ExitRequested.Load() && a.Gui != nil {
 		return gocui.ErrQuit
 	}
 	return nil
@@ -1424,7 +1424,7 @@ func (a *App) quitResult(err error) error {
 func (a *App) confirm(title, question string, changes []*vault.Change, save, quit bool, action func(bool)) {
 	p := &Popup{Title: title, Question: question, Save: save, Destructive: !save, Quit: quit, Yes: save, Action: action}
 	for _, ch := range changes {
-		icon := a.icon("items", "folder")
+		icon := a.Icon("items", "folder")
 		if ch.Entity == "item" {
 			for typ, name := range vault.TypeNames {
 				if name == ch.TypeName {
@@ -1438,13 +1438,13 @@ func (a *App) confirm(title, question string, changes []*vault.Change, save, qui
 	a.S.Popup = p
 }
 
-// showRemoteReview opens the manual synchronization review.
-func (a *App) showRemoteReview(review *bitwarden.RemoteReview) {
-	a.showRemoteReviewWithContext(review, false)
+// ShowRemoteReview opens the manual synchronization review.
+func (a *App) ShowRemoteReview(review *bitwarden.RemoteReview) {
+	a.ShowRemoteReviewWithContext(review, false)
 }
 
-// showRemoteReviewWithContext distinguishes manual sync from blocked registration.
-func (a *App) showRemoteReviewWithContext(
+// ShowRemoteReviewWithContext distinguishes manual sync from blocked registration.
+func (a *App) ShowRemoteReviewWithContext(
 	review *bitwarden.RemoteReview, registrationBlocked bool,
 ) {
 	p := &Popup{
@@ -1452,7 +1452,7 @@ func (a *App) showRemoteReviewWithContext(
 		RemoteChoice: 2, RemoteFromRegistration: registrationBlocked,
 	}
 	for _, change := range review.Differences {
-		icon := a.icon("items", "folder")
+		icon := a.Icon("items", "folder")
 		if change.Entity == "item" {
 			for typ, name := range vault.TypeNames {
 				if name == change.TypeName {
@@ -1477,7 +1477,7 @@ func remoteReviewPageSize(terminalHeight, count int) int {
 
 // reviewPageSize uses the active terminal size for picker navigation.
 func (a *App) reviewPageSize() int {
-	if a.gui == nil {
+	if a.Gui == nil {
 		return 10
 	}
 	return remoteReviewPageSize(a.height(), len(a.S.Popup.Lines))
@@ -1485,13 +1485,13 @@ func (a *App) reviewPageSize() int {
 
 // remoteReviewButton specifies the exact width and hit area of a sync action.
 type remoteReviewButton struct {
-	x, width int
-	label    string
+	X, Width int
+	Label    string
 	color    int
 }
 
-// remoteReviewButtons keeps labels symmetrical and mouse hitboxes aligned.
-func remoteReviewButtons(x, width int) [3]remoteReviewButton {
+// RemoteReviewButtons keeps labels symmetrical and mouse hitboxes aligned.
+func RemoteReviewButtons(x, width int) [3]remoteReviewButton {
 	buttonWidth, abortWidth := 13, 14
 	if width < 55 {
 		buttonWidth, abortWidth = 11, 12
@@ -1524,23 +1524,23 @@ func (a *App) remoteReviewRender(c *Canvas) {
 	// Reserve the workspace footer below even on the minimum terminal height.
 	height := min(max(1, c.H-3), visible+18+pageRows)
 	x, y := (c.W-w)/2, (c.H-height)/2
-	a.dialogX, a.dialogY, a.dialogW, a.dialogH = x, y, w, height
+	a.DialogX, a.DialogY, a.DialogW, a.DialogH = x, y, w, height
 	c.Fill(x, y, w, height, ' ', CWhite, CDefault)
 	drawDialogBorder(c, x, y, w, height)
 	c.Text(x+2, y+1, "Remote changes detected", CBBlue, CDefault)
 	if p.RemoteFromRegistration {
 		c.Text(x+2, y+3,
-			minWidth("Cannot push edits to Bitwarden: remote vault has changed", w-4),
+			MinWidth("Cannot push edits to Bitwarden: remote vault has changed", w-4),
 			CWhite, CDefault)
 		c.Text(x+2, y+4,
-			minWidth("No local edits were sent. Remote changes:", w-4),
+			MinWidth("No local edits were sent. Remote changes:", w-4),
 			CWhite, CDefault)
 	} else {
 		c.Text(x+2, y+3,
-			minWidth("Bitwarden remote has changes not yet shown in LazyBW", w-4),
+			MinWidth("Bitwarden remote has changes not yet shown in LazyBW", w-4),
 			CWhite, CDefault)
 		c.Text(x+2, y+4,
-			minWidth("New, modified or deleted items and folders:", w-4),
+			MinWidth("New, modified or deleted items and folders:", w-4),
 			CWhite, CDefault)
 	}
 	start := p.Page * visible
@@ -1550,7 +1550,7 @@ func (a *App) remoteReviewRender(c *Canvas) {
 			continue
 		}
 		if len(line) > w-6 {
-			line = append([]rune(minWidth(string(line[:len(line)-1]), w-9)), ' ', ' ', line[len(line)-1])
+			line = append([]rune(MinWidth(string(line[:len(line)-1]), w-9)), ' ', ' ', line[len(line)-1])
 		}
 		c.Text(x+3, y+6+i, string(line), CWhite, CDefault)
 		last := line[len(line)-1]
@@ -1578,28 +1578,28 @@ func (a *App) remoteReviewRender(c *Canvas) {
 		c.Text(x+3, infoY, "SYNC imports all remote updates into local ground values.", CWhite, CDefault)
 		c.Text(x+3, infoY+1, "No local edits exist; nothing is pushed to Bitwarden.", CWhite, CDefault)
 		c.Text(x+3, infoY+3, "SYNC        Apply remote changes to local ground values", CWhite, CDefault)
-		c.Text(x+3, infoY+4, minWidth("ABORT SYNC  Leave local ground values unchanged; does not resolve conflict", w-6), CWhite, CDefault)
+		c.Text(x+3, infoY+4, MinWidth("ABORT SYNC  Leave local ground values unchanged; does not resolve conflict", w-6), CWhite, CDefault)
 	} else {
 		c.Text(x+3, infoY,
-			minWidth("Both options import remote data; neither uploads local edits", w-6),
+			MinWidth("Both options import remote data; neither uploads local edits", w-6),
 			CWhite, CDefault)
 		c.Text(x+3, infoY+1,
-			minWidth("Only pending edits and the Edits panel are handled differently:", w-6),
+			MinWidth("Only pending edits and the Edits panel are handled differently:", w-6),
 			CWhite, CDefault)
 		c.Text(x+3, infoY+3,
-			minWidth("SOFT SYNC   Update ground values; keep local edits, including conflicts", w-6),
+			MinWidth("SOFT SYNC   Update ground values; keep local edits, including conflicts", w-6),
 			CWhite, CDefault)
 		c.Text(x+3, infoY+4,
-			minWidth("HARD SYNC   Update ground values; discard conflicting local edits", w-6),
+			MinWidth("HARD SYNC   Update ground values; discard conflicting local edits", w-6),
 			CWhite, CDefault)
-		c.Text(x+3, infoY+5, minWidth("ABORT SYNC  Leave both local ground values and local edits unchanged; Does not resolve conflict", w-6), CWhite, CDefault)
+		c.Text(x+3, infoY+5, MinWidth("ABORT SYNC  Leave both local ground values and local edits unchanged; Does not resolve conflict", w-6), CWhite, CDefault)
 	}
 	by := y + height - 4
 	mx, my := -1, -1
-	if a.gui != nil {
-		mx, my = a.gui.MousePosition()
+	if a.Gui != nil {
+		mx, my = a.Gui.MousePosition()
 	}
-	buttons := remoteReviewButtons(x, w)
+	buttons := RemoteReviewButtons(x, w)
 	if a.S.Stage.Len() == 0 {
 		buttons[0] = remoteReviewButton{x + (w-30)/3, 13, "SYNC", CGreen}
 		buttons[2] = remoteReviewButton{x + (w-30)*2/3 + 13, 14, "ABORT SYNC", CRed}
@@ -1608,8 +1608,8 @@ func (a *App) remoteReviewRender(c *Canvas) {
 		if a.S.Stage.Len() == 0 && i == 1 {
 			continue
 		}
-		a.button(c, b.x, by, b.width, b.label, b.color, p.RemoteChoice == i,
-			my >= by && my <= by+1 && mx >= b.x && mx < b.x+b.width)
+		a.Button(c, b.X, by, b.Width, b.Label, b.color, p.RemoteChoice == i,
+			my >= by && my <= by+1 && mx >= b.X && mx < b.X+b.Width)
 	}
 }
 
@@ -1647,7 +1647,7 @@ func (a *App) checkRemote() {
 	s.BusyMessage = "Checking remote vault"
 	go func() {
 		review, err := s.CLI.CompareRemoteState(context.Background(), expectedItems, expectedFolders)
-		a.gui.Update(func(*gocui.Gui) error {
+		a.Gui.Update(func(*gocui.Gui) error {
 			s.Busy = false
 			s.BusyMessage = ""
 			if err != nil {
@@ -1656,17 +1656,17 @@ func (a *App) checkRemote() {
 				s.UnverifiedPush = false
 				s.Popup = &Popup{Title: "Vault already synchronized", Question: "No remote changes detected", Acknowledge: true}
 			} else {
-				a.showRemoteReview(review)
+				a.ShowRemoteReview(review)
 			}
 			return nil
 		})
 	}()
 }
 
-// registrationBlocked leaves all staged changes intact when the remote vault
+// RegistrationBlocked leaves all staged changes intact when the remote vault
 // changed or its current state could not be verified. No backup is queued
 // because this attempt did not write anything to Bitwarden.
-func (a *App) registrationBlocked(message string) {
+func (a *App) RegistrationBlocked(message string) {
 	a.S.Busy = false
 	a.S.BusyMessage = ""
 	if !a.shutdownRequested.Load() {
@@ -1677,26 +1677,26 @@ func (a *App) registrationBlocked(message string) {
 			Acknowledge: true,
 		}
 	}
-	a.setRegistrationInProgress(false)
+	a.SetRegistrationInProgress(false)
 }
 
-// registrationFailed reports remote errors before any queued local backup.
+// RegistrationFailed reports remote errors before any queued local backup.
 // A partial remote batch may still need an updated local snapshot.
-func (a *App) registrationFailed() {
+func (a *App) RegistrationFailed() {
 	a.S.Busy = false
 	if !a.shutdownRequested.Load() {
 		a.S.Popup = nil
 	}
 	a.S.SetWorkspaceNotice("Edits push failed", CRed)
 	if !a.S.UnverifiedPush {
-		a.queueBackupAfterRegistration()
+		a.QueueBackupAfterRegistration()
 	}
-	a.setRegistrationInProgress(false)
+	a.SetRegistrationInProgress(false)
 }
 
-// planPush preserves the selected subset while ordering an entire staged batch.
+// PlanPush preserves the selected subset while ordering an entire staged batch.
 // It rejects unresolved temporary folder references before any remote writes.
-func planPush(stage *vault.Stage, changes []*vault.Change) ([]*vault.Change, bool) {
+func PlanPush(stage *vault.Stage, changes []*vault.Change) ([]*vault.Change, bool) {
 	if len(changes) == stage.Len() {
 		changes = stage.OrderedForSave()
 	}
@@ -1719,7 +1719,7 @@ func planPush(stage *vault.Stage, changes []*vault.Change) ([]*vault.Change, boo
 	return changes, true
 }
 
-func (a *App) saveChanges(changes []*vault.Change) {
+func (a *App) SaveChanges(changes []*vault.Change) {
 	s := a.S
 	if s.Busy || s.LocalMode || !s.ServerConnected || len(changes) == 0 {
 		return
@@ -1728,7 +1728,7 @@ func (a *App) saveChanges(changes []*vault.Change) {
 		s.Popup = &Popup{Title: "Push blocked", Question: "Confirm the last push with SYNC before pushing again", Acknowledge: true}
 		return
 	}
-	planned, ok := planPush(s.Stage, changes)
+	planned, ok := PlanPush(s.Stage, changes)
 	if !ok {
 		s.Popup = &Popup{Title: "Push blocked", Question: "Push the referenced folder before its items", Acknowledge: true}
 		return
@@ -1751,7 +1751,7 @@ func (a *App) saveChanges(changes []*vault.Change) {
 		expectedFolders[id] = vault.Clone(folder)
 	}
 	s.Busy = true
-	a.setRegistrationInProgress(true)
+	a.SetRegistrationInProgress(true)
 	s.BusyMessage = "Checking remote vault"
 	s.ClearWorkspaceNotice()
 	// This starts from a UI callback; returning redraws automatically.
@@ -1763,32 +1763,32 @@ func (a *App) saveChanges(changes []*vault.Change) {
 		// changes occurring *after* this check cannot be prevented here.
 		review, err := s.CLI.CompareRemoteState(ctx, expectedItems, expectedFolders)
 		if err != nil {
-			a.gui.Update(func(*gocui.Gui) error {
-				a.registrationBlocked(bitwarden.VerificationFailure(err))
-				return a.quitResult(nil)
+			a.Gui.Update(func(*gocui.Gui) error {
+				a.RegistrationBlocked(bitwarden.VerificationFailure(err))
+				return a.QuitResult(nil)
 			})
 			return
 		}
 		if len(review.Differences) > 0 {
-			a.gui.Update(func(*gocui.Gui) error {
+			a.Gui.Update(func(*gocui.Gui) error {
 				s.Busy = false
 				s.BusyMessage = ""
 				if a.shutdownRequested.Load() {
 					a.shutdownRequested.Store(false)
 					s.QuitWhenSaved = false
 				}
-				a.showRemoteReviewWithContext(review, true)
-				a.setRegistrationInProgress(false)
+				a.ShowRemoteReviewWithContext(review, true)
+				a.SetRegistrationInProgress(false)
 				return nil
 			})
 			return
 		}
-		a.gui.Update(func(*gocui.Gui) error {
+		a.Gui.Update(func(*gocui.Gui) error {
 			s.BusyMessage = fmt.Sprintf("Pushing %d edit(s)", len(changes))
 			return nil
 		})
 		folderIDs := map[string]string{}
-		pushed := make([]pushedEntry, 0, len(changes))
+		pushed := make([]PushedEntry, 0, len(changes))
 		for _, old := range changes {
 			ch := *old
 			if ch.After != nil {
@@ -1799,9 +1799,9 @@ func (a *App) saveChanges(changes []*vault.Change) {
 			}
 			remote, err := s.CLI.Save(ctx, &ch)
 			if err != nil {
-				a.gui.Update(func(*gocui.Gui) error {
-					a.registrationFailed()
-					return a.quitResult(nil)
+				a.Gui.Update(func(*gocui.Gui) error {
+					a.RegistrationFailed()
+					return a.QuitResult(nil)
 				})
 				return
 			}
@@ -1814,9 +1814,9 @@ func (a *App) saveChanges(changes []*vault.Change) {
 			} else if remote != nil {
 				id = fmt.Sprint(remote["id"])
 			}
-			pushed = append(pushed, pushedEntry{entity: ch.Entity, id: id, change: old})
+			pushed = append(pushed, PushedEntry{Entity: ch.Entity, Id: id, Change: old})
 			done := make(chan struct{})
-			a.gui.Update(func(*gocui.Gui) error {
+			a.Gui.Update(func(*gocui.Gui) error {
 				s.CommitRemote(old, remote)
 				s.UnverifiedPush = true
 				if ch.Entity == "folder" && ch.Kind == vault.New && remote != nil {
@@ -1829,31 +1829,31 @@ func (a *App) saveChanges(changes []*vault.Change) {
 		}
 		// Confirm the write using bw sync + bw list, rather than treating
 		// bw edit/create's response as the canonical post-write snapshot.
-		a.gui.Update(func(*gocui.Gui) error {
+		a.Gui.Update(func(*gocui.Gui) error {
 			s.BusyMessage = "Confirming remote push"
 			return nil
 		})
 		confirmed, refreshErr := s.CLI.SyncedSnapshot(ctx)
-		a.gui.Update(func(*gocui.Gui) error {
+		a.Gui.Update(func(*gocui.Gui) error {
 			s.Busy = false
 			if refreshErr != nil || !s.AcceptPushedSnapshot(confirmed, pushed) {
 				// A successful remote write cannot be safely retried without sync.
 				s.Popup = &Popup{Title: "Push confirmation pending",
 					Question: "Edits were sent, but their remote state could not be verified. Use SYNC before another push.", Acknowledge: true}
-				a.setRegistrationInProgress(false)
-				return a.quitResult(nil)
+				a.SetRegistrationInProgress(false)
+				return a.QuitResult(nil)
 			}
 			if !a.shutdownRequested.Load() {
 				s.Popup = nil
 			}
 			s.SetWorkspaceNotice("Edits pushed", CGreen)
-			a.queueBackupAfterRegistration()
-			a.setRegistrationInProgress(false)
-			return a.quitResult(nil)
+			a.QueueBackupAfterRegistration()
+			a.SetRegistrationInProgress(false)
+			return a.QuitResult(nil)
 		})
 	}()
 }
-func (a *App) confirmStage(save, all bool) {
+func (a *App) ConfirmStage(save, all bool) {
 	s := a.S
 	if a.modalOpen() || s.Busy || s.LocalMode || (save && !s.ServerConnected) {
 		return
@@ -1886,7 +1886,7 @@ func (a *App) confirmStage(save, all bool) {
 			return
 		}
 		if save {
-			a.saveChanges(changes)
+			a.SaveChanges(changes)
 		} else {
 			for _, ch := range changes {
 				s.Restore(ch)
@@ -1899,7 +1899,7 @@ func (a *App) copyEditorSelection() error {
 	if a.S.Mode != Edit {
 		return nil
 	}
-	start, end, ok := a.S.selection()
+	start, end, ok := a.S.Selection()
 	if !ok {
 		return nil
 	}
@@ -1910,7 +1910,7 @@ func (a *App) cutEditorSelection() error {
 	if a.S.Mode != Edit {
 		return nil
 	}
-	start, end, ok := a.S.selection()
+	start, end, ok := a.S.Selection()
 	if !ok {
 		return nil
 	}

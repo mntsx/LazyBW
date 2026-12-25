@@ -8,19 +8,19 @@ import (
 	"github.com/awesome-gocui/gocui"
 )
 
-// terminalBackspace resolves legacy BS/DEL keys using the terminal's own
+// TerminalBackspace resolves legacy BS/DEL keys using the terminal's own
 // terminfo entry. When the codes differ, the non-backspace code is interpreted
 // as Ctrl+Backspace in a text editor. Ambiguous codes retain normal deletion.
-func (a *App) terminalBackspace(key gocui.Key) error {
-	if a.textEntryActive() && terminalWordBackspaceKey(key, a.terminalBS) {
-		return a.wordEdit(-1, true)
+func (a *App) TerminalBackspace(key gocui.Key) error {
+	if a.textEntryActive() && TerminalWordBackspaceKey(key, a.TerminalBS) {
+		return a.WordEdit(-1, true)
 	}
-	return a.backspace()
+	return a.Backspace()
 }
 
-// terminalWordBackspaceKey recognizes a separate legacy Ctrl+Backspace code.
+// TerminalWordBackspaceKey recognizes a separate legacy Ctrl+Backspace code.
 // If an emulator uses the same code for both keys, they cannot be distinguished.
-func terminalWordBackspaceKey(key gocui.Key, regular byte) bool {
+func TerminalWordBackspaceKey(key gocui.Key, regular byte) bool {
 	switch regular {
 	case '\x7f':
 		return key == gocui.KeyBackspace

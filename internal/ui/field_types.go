@@ -11,7 +11,7 @@ type customFieldOption struct {
 	InitialValue  string
 }
 
-var customFieldOptions = schemaCustomFieldOptions()
+var CustomFieldOptions = schemaCustomFieldOptions()
 
 // schemaCustomFieldOptions builds the field picker from the Bitwarden dictionary.
 func schemaCustomFieldOptions() []customFieldOption {
@@ -25,23 +25,23 @@ func schemaCustomFieldOptions() []customFieldOption {
 	return result
 }
 
-var websiteFieldOption = customFieldOption{
+var WebsiteFieldOption = customFieldOption{
 	Name:          vault.Schema().WebsiteField.Name,
 	Icon:          vault.Schema().WebsiteField.Icon,
 	BitwardenType: vault.Schema().WebsiteField.ID,
 }
 
-// fieldOptions returns the options actually supported by the selected item.
-func fieldOptions(item *vault.Item) []customFieldOption {
-	options := make([]customFieldOption, 0, len(customFieldOptions)+1)
-	for _, option := range customFieldOptions {
+// FieldOptions returns the options actually supported by the selected item.
+func FieldOptions(item *vault.Item) []customFieldOption {
+	options := make([]customFieldOption, 0, len(CustomFieldOptions)+1)
+	for _, option := range CustomFieldOptions {
 		if option.BitwardenType == 3 && (item == nil || item.Type() != vault.Login) {
 			continue
 		}
 		options = append(options, option)
 	}
 	if item != nil && item.Type() == vault.Login {
-		options = append(options, websiteFieldOption)
+		options = append(options, WebsiteFieldOption)
 	}
 	return options
 }

@@ -405,9 +405,9 @@ func applyInsertions(source []byte, insertions []jsonInsertion) []byte {
 	return result
 }
 
-var errConfigChanged = errors.New("configuration changed while defaults were being added")
+var ErrConfigChanged = errors.New("configuration changed while defaults were being added")
 
-func writeConfigAtomic(path string, content, expected []byte, requireMissing bool) error {
+func WriteConfigAtomic(path string, content, expected []byte, requireMissing bool) error {
 	writePath := path
 	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		resolved, resolveErr := filepath.EvalSymlinks(path)
@@ -443,7 +443,7 @@ func writeConfigAtomic(path string, content, expected []byte, requireMissing boo
 		// file atomically and fails rather than replacing a concurrently created file.
 		if err = os.Link(temporary, writePath); err != nil {
 			if errors.Is(err, os.ErrExist) {
-				return errConfigChanged
+				return ErrConfigChanged
 			}
 			return err
 		}
@@ -454,7 +454,7 @@ func writeConfigAtomic(path string, content, expected []byte, requireMissing boo
 		}
 		current = bytes.TrimPrefix(current, []byte{0xef, 0xbb, 0xbf})
 		if !bytes.Equal(current, expected) {
-			return errConfigChanged
+			return ErrConfigChanged
 		}
 		if err = os.Rename(temporary, writePath); err != nil {
 			return err
@@ -493,5 +493,5 @@ func addMissingDefaults(path string, source, normalized []byte, defaults any) er
 	if len(insertions) == 0 {
 		return nil
 	}
-	return writeConfigAtomic(path, applyInsertions(source, insertions), source, false)
+	return WriteConfigAtomic(path, applyInsertions(source, insertions), source, false)
 }

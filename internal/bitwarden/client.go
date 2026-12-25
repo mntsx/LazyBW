@@ -35,7 +35,7 @@ func (r ExecRunner) Run(ctx context.Context, args []string, input []byte, extraE
 	// Explicit per-process environment overrides take precedence. Remove
 	// inherited copies instead of relying on duplicate-variable semantics,
 	// which differ across runtimes used by bw.
-	cmd.Env = overriddenEnvironment(os.Environ(), extraEnv)
+	cmd.Env = OverriddenEnvironment(os.Environ(), extraEnv)
 	cmd.Stdin = bytes.NewReader(input)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -100,7 +100,7 @@ func category(stderr []byte) string {
 	}
 }
 
-func overriddenEnvironment(inherited, overrides []string) []string {
+func OverriddenEnvironment(inherited, overrides []string) []string {
 	keys := make(map[string]struct{}, len(overrides))
 	for _, value := range overrides {
 		if key, _, ok := strings.Cut(value, "="); ok {
@@ -166,7 +166,7 @@ func NewClient(r Runner) (*Client, error) {
 	client.loadPersistentCapabilities()
 	return client, nil
 }
-func (c *Client) call(ctx context.Context, op string, args []string, input []byte, vars []string, session bool) ([]byte, error) {
+func (c *Client) Call(ctx context.Context, op string, args []string, input []byte, vars []string, session bool) ([]byte, error) {
 	c.mu.Lock()
 	mode := c.mode
 	profile := c.profileDir
@@ -240,10 +240,10 @@ func (c *Client) callCLI(ctx context.Context, op string, args []string, input []
 	return bytes.TrimSpace(out), nil
 }
 func (c *Client) raw(ctx context.Context, args ...string) ([]byte, error) {
-	return c.call(ctx, "bw "+strings.Join(args, " "), args, nil, nil, false)
+	return c.Call(ctx, "bw "+strings.Join(args, " "), args, nil, nil, false)
 }
-func (c *Client) ses(ctx context.Context, args ...string) ([]byte, error) {
-	return c.call(ctx, "bw "+strings.Join(args, " "), args, nil, nil, true)
+func (c *Client) Ses(ctx context.Context, args ...string) ([]byte, error) {
+	return c.Call(ctx, "bw "+strings.Join(args, " "), args, nil, nil, true)
 }
 func (c *Client) rawCLI(ctx context.Context, args ...string) ([]byte, error) {
 	return c.callCLI(ctx, "bw "+strings.Join(args, " "), args, nil, nil, false, "")
@@ -408,14 +408,14 @@ func (c *Client) sessionProfile(configDir, region string) (string, bool, error) 
 			}
 			return "", false, fmt.Errorf("cannot create Bitwarden session: %w", err)
 		}
-		lock, err := lockSession(sessionDir, false)
+		lock, err := LockSession(sessionDir, false)
 		if err != nil {
 			_ = os.RemoveAll(sessionDir)
 			return "", false, fmt.Errorf("cannot lock Bitwarden session: %w", err)
 		}
 		profile := filepath.Join(sessionDir, region)
 		if err := os.Mkdir(profile, 0700); err != nil {
-			releaseSessionLock(lock)
+			ReleaseSessionLock(lock)
 			_ = os.RemoveAll(sessionDir)
 			return "", false, fmt.Errorf("cannot create Bitwarden profile: %w", err)
 		}
@@ -429,7 +429,7 @@ func (c *Client) sessionProfile(configDir, region string) (string, bool, error) 
 		}
 		activeSession := c.sessionDir
 		c.mu.Unlock()
-		releaseSessionLock(lock)
+		ReleaseSessionLock(lock)
 		_ = os.RemoveAll(sessionDir)
 		profile = filepath.Join(activeSession, region)
 		if err := os.MkdirAll(profile, 0700); err != nil {
@@ -577,7 +577,7 @@ func (c *Client) BackendAvailable(ctx context.Context, mode BackendMode) error {
 	if mode == BackendBW {
 		return nil
 	}
-	if !serveVersionSupported(version) {
+	if !ServeVersionSupported(version) {
 		return errors.New("bw serve requires Bitwarden CLI 2025.9.0 or later")
 	}
 	hostname, err := c.cachedServeHostname(ctx)
@@ -587,7 +587,7 @@ func (c *Client) BackendAvailable(ctx context.Context, mode BackendMode) error {
 	if err != nil || !hostname {
 		return errors.New("bw serve does not support Unix sockets")
 	}
-	dir, err := secureServeDirectory()
+	dir, err := SecureServeDirectory()
 	if err != nil {
 		return err
 	}
@@ -992,7 +992,7 @@ func (c *Client) Close(ctx context.Context) {
 	locked := false
 	if c.HasSession() {
 		if c.BackendMode() != BackendBWServe || c.ServeRunning() {
-			_, err := c.ses(ctx, "lock")
+			_, err := c.Ses(ctx, "lock")
 			locked = err == nil
 		}
 	}
@@ -1018,14 +1018,14 @@ func (c *Client) Close(ctx context.Context) {
 	if sessionDir != "" {
 		_ = os.RemoveAll(sessionDir)
 	}
-	releaseSessionLock(sessionLock)
+	ReleaseSessionLock(sessionLock)
 	c.Cipher.Close()
 }
 
 // Snapshot loads independent lists concurrently and encrypts hidden values on receipt.
 func (c *Client) Snapshot(ctx context.Context) ([]*vault.Item, []map[string]any, []map[string]any, error) {
 	// The CLI may otherwise return cached data and overwrite a newer backup.
-	if _, err := c.ses(ctx, "sync"); err != nil {
+	if _, err := c.Ses(ctx, "sync"); err != nil {
 		return nil, nil, nil, err
 	}
 	var wg sync.WaitGroup
@@ -1034,7 +1034,7 @@ func (c *Client) Snapshot(ctx context.Context) ([]*vault.Item, []map[string]any,
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		b, e := c.ses(ctx, "list", "items")
+		b, e := c.Ses(ctx, "list", "items")
 		if e != nil {
 			err1 = e
 			return
@@ -1054,7 +1054,7 @@ func (c *Client) Snapshot(ctx context.Context) ([]*vault.Item, []map[string]any,
 	}()
 	go func() {
 		defer wg.Done()
-		b, e := c.ses(ctx, "list", "folders")
+		b, e := c.Ses(ctx, "list", "folders")
 		if e != nil {
 			err2 = e
 			return
@@ -1077,7 +1077,7 @@ func (c *Client) Snapshot(ctx context.Context) ([]*vault.Item, []map[string]any,
 		}
 	}
 	if needOrgs {
-		b, e := c.ses(ctx, "list", "organizations")
+		b, e := c.Ses(ctx, "list", "organizations")
 		if e == nil {
 			org, err3 = decodeList(b, "bw list organizations")
 		}
@@ -1199,7 +1199,7 @@ func (c *Client) Save(ctx context.Context, ch *vault.Change) (map[string]any, er
 		if ch.Before == nil {
 			return nil, nil
 		}
-		_, err := c.ses(ctx, "delete", entity, fmt.Sprint(ch.Before["id"]))
+		_, err := c.Ses(ctx, "delete", entity, fmt.Sprint(ch.Before["id"]))
 		return nil, err
 	}
 	if ch.After == nil {
@@ -1249,7 +1249,7 @@ func (c *Client) Save(ctx context.Context, ch *vault.Change) (map[string]any, er
 		op = "bw edit " + entity
 	}
 	// stdin instead of argv: the base64 payload contains confidential values.
-	b, err := c.call(ctx, op, args, encoded, nil, true)
+	b, err := c.Call(ctx, op, args, encoded, nil, true)
 	for i := range encoded {
 		encoded[i] = 0
 	}
@@ -1258,7 +1258,7 @@ func (c *Client) Save(ctx context.Context, ch *vault.Change) (map[string]any, er
 	}
 	updated, err := decodeObject(b, op)
 	if err != nil && ch.Kind == vault.Modified { // Do not retry an edit already accepted remotely.
-		after, e := c.ses(ctx, "get", entity, fmt.Sprint(ch.After["id"]))
+		after, e := c.Ses(ctx, "get", entity, fmt.Sprint(ch.After["id"]))
 		if e != nil {
 			return nil, &CLIError{op, "ambiguous successful response", 0}
 		}

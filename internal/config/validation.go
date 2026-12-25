@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-var errInvalidConfigValue = errors.New("invalid configuration value")
+var ErrInvalidConfigValue = errors.New("invalid configuration value")
 
 func objectField(object map[string]json.RawMessage, name string) (map[string]json.RawMessage, bool) {
 	raw, exists := object[name]

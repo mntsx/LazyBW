@@ -2,8 +2,8 @@ package vault
 
 import "errors"
 
-// secretKeySource stores an ephemeral per-process key outside the Cipher.
-type secretKeySource interface {
+// SecretKeySource stores an ephemeral per-process key outside the Cipher.
+type SecretKeySource interface {
 	read() ([64]byte, error)
 	close()
 	name() string

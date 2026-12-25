@@ -41,15 +41,15 @@ func Register() []Binding {
 		return nil
 	}
 	patched := *original
-	bindings := registerWordSequences(&patched)
+	bindings := RegisterWordSequences(&patched)
 	terminfo.AddTerminfo(&patched)
 	return bindings
 }
 
-// registerWordSequences assigns xterm CSI control sequences to private keys.
+// RegisterWordSequences assigns xterm CSI control sequences to private keys.
 // The highest non-mouse function-key slots are used only for decoding inside
 // LazyBW. These capabilities are not persisted or changed in the terminal.
-func registerWordSequences(info *terminfo.Terminfo) []Binding {
+func RegisterWordSequences(info *terminfo.Terminfo) []Binding {
 	info.KeyF52 = "\x1b[1;5D"
 	info.KeyF53 = "\x1b[1;5C"
 	info.KeyF54 = "\x1b[3;5~"

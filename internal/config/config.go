@@ -427,7 +427,7 @@ func readObject(path string, defaults any) (map[string]json.RawMessage, error) {
 		b = formatLongUnicodeEscapes(b)
 		b = annotateDefaults(filepath.Base(path), b)
 		b = append(b, '\n')
-		if err = writeConfigAtomic(path, b, nil, true); err != nil {
+		if err = WriteConfigAtomic(path, b, nil, true); err != nil {
 			return nil, err
 		}
 	}
@@ -547,7 +547,7 @@ func Reset(dir string, settings, keybinds bool) error {
 			return err
 		}
 		content = annotateDefaults(filepath.Base(path), formatLongUnicodeEscapes(content))
-		return writeConfigAtomic(path, append(content, '\n'), expected, requireMissing)
+		return WriteConfigAtomic(path, append(content, '\n'), expected, requireMissing)
 	}
 	if settings {
 		if err := resetFile(preferred(dir, "settings"), defaultSettings()); err != nil {
@@ -597,10 +597,10 @@ func Load(dir string) (Config, error) {
 		return Config{}, err
 	}
 	if field := validateSettings(settings); field != "" {
-		return Config{}, fmt.Errorf("%w in settings.jsonc: %s", errInvalidConfigValue, field)
+		return Config{}, fmt.Errorf("%w in settings.jsonc: %s", ErrInvalidConfigValue, field)
 	}
 	if field := validateKeybinds(keys); field != "" {
-		return Config{}, fmt.Errorf("%w in keybinds.jsonc: %s", errInvalidConfigValue, field)
+		return Config{}, fmt.Errorf("%w in keybinds.jsonc: %s", ErrInvalidConfigValue, field)
 	}
 	c := Config{Directory: dir, Colors: map[string]string{}, Keybinds: map[string]map[string][]string{}, Visual: Visual{Icons: DefaultIcons, Colors: map[string]string{}}}
 	c.Local.VaultEncryption = "aes-256-gcm"
@@ -617,7 +617,7 @@ func Load(dir string) (Config, error) {
 			_ = json.Unmarshal(fields["default_server"], &c.Authentication.DefaultServer)
 			modes, modeErr := decodeBackendModes(fields["backend_mode"])
 			if modeErr != nil {
-				return Config{}, fmt.Errorf("%w in settings.jsonc: authentication.backend_mode", errInvalidConfigValue)
+				return Config{}, fmt.Errorf("%w in settings.jsonc: authentication.backend_mode", ErrInvalidConfigValue)
 			}
 			c.Authentication.BackendMode = modes
 		}

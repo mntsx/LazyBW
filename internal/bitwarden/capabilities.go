@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-const capabilityCacheFile = "bw-capabilities.json"
+const CapabilityCacheFile = "bw-capabilities.json"
 const capabilityHashLimit = 8 << 20
 
 type executableFingerprint struct {
@@ -166,7 +166,7 @@ func (c *Client) loadPersistentCapabilities() {
 	if err != nil {
 		return
 	}
-	data, err := os.ReadFile(filepath.Join(dir, capabilityCacheFile))
+	data, err := os.ReadFile(filepath.Join(dir, CapabilityCacheFile))
 	if err != nil {
 		return
 	}
@@ -196,7 +196,7 @@ func (c *Client) savePersistentCapabilities() {
 	c.mu.Lock()
 	cached := capabilityCache{
 		Version: c.version, ServeChecked: c.serveHelpReady,
-		ServeSupported: c.versionReady && serveVersionSupported(c.version) && c.serveHostname,
+		ServeSupported: c.versionReady && ServeVersionSupported(c.version) && c.serveHostname,
 		UnixSockets:    c.serveHostname, Executable: executable, Interpreter: interpreter,
 	}
 	ready := c.versionReady
@@ -213,7 +213,7 @@ func (c *Client) savePersistentCapabilities() {
 		return
 	}
 	_ = os.Chmod(dir, 0700)
-	path := filepath.Join(dir, capabilityCacheFile)
+	path := filepath.Join(dir, CapabilityCacheFile)
 	if current, err := os.ReadFile(path); err == nil && string(current) == string(data) {
 		return
 	}

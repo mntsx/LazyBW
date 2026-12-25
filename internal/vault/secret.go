@@ -26,17 +26,17 @@ func (s *Sealed) String() string { return "<encrypted>" }
 
 type Cipher struct {
 	mu     sync.RWMutex
-	source secretKeySource
+	source SecretKeySource
 	closed bool
 }
 
 // NewCipher selects the kernel-backed key store when available, otherwise
 // retains the existing in-process AES-256-GCM key as a portable fallback.
 func NewCipher() (*Cipher, error) {
-	return newCipherWithKernel(createKernelSource)
+	return NewCipherWithKernel(createKernelSource)
 }
 
-func newCipherWithKernel(kernel func(*[64]byte) (secretKeySource, error)) (*Cipher, error) {
+func NewCipherWithKernel(kernel func(*[64]byte) (SecretKeySource, error)) (*Cipher, error) {
 	var material [64]byte
 	if _, err := io.ReadFull(rand.Reader, material[:]); err != nil {
 		zeroMaterial(&material)
@@ -228,4 +228,17 @@ func SameSecret(a, b any) bool {
 		return false
 	}
 	return a == b
+}
+
+// WatchFallbackKey returns a check that reports whether the in-memory fallback
+// key has been closed and zeroed, without ever exposing its bytes. The second
+// result is false when the key is not held by the memory backend.
+func (c *Cipher) WatchFallbackKey() (func() bool, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	store, ok := c.source.(*memoryKeySource)
+	if !ok {
+		return nil, false
+	}
+	return func() bool { return store.closed && store.material == [64]byte{} }, true
 }

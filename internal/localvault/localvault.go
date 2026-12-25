@@ -53,7 +53,7 @@ type Header struct {
 	Threads   uint8  `json:"threads"`
 }
 
-type file struct {
+type File struct {
 	Header     Header `json:"header"`
 	Nonce      string `json:"nonce"`
 	Ciphertext string `json:"ciphertext"`
@@ -65,7 +65,7 @@ type file struct {
 var ErrCorrupted = errors.New("local vault file is corrupted")
 
 // addChecksum covers the entire serialized record excluding the checksum itself.
-func addChecksum(record *file) error {
+func addChecksum(record *File) error {
 	record.Checksum = ""
 	data, err := json.Marshal(record)
 	if err != nil {
@@ -78,7 +78,7 @@ func addChecksum(record *file) error {
 
 // verifyChecksum rejects accidental edits before deriving the password key.
 // Older version-one files without a checksum remain readable.
-func verifyChecksum(record file) error {
+func verifyChecksum(record File) error {
 	if record.Checksum == "" {
 		if record.Header.Version >= 2 {
 			return ErrCorrupted
@@ -199,7 +199,7 @@ func (s *Session) Close() {
 	s.closed = true
 }
 
-func aeadFor(algorithm string, key []byte) (cipher.AEAD, error) {
+func AEADFor(algorithm string, key []byte) (cipher.AEAD, error) {
 	switch algorithm {
 	case AESGCM:
 		block, err := aes.NewCipher(key)
@@ -235,7 +235,7 @@ func (s *Session) Encode(snapshot Snapshot, origin, algorithm string, now time.T
 	if origin != "us" && origin != "eu" {
 		return nil, errors.New("invalid vault origin")
 	}
-	a, err := aeadFor(algorithm, key)
+	a, err := AEADFor(algorithm, key)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +257,7 @@ func (s *Session) Encode(snapshot Snapshot, origin, algorithm string, now time.T
 		return nil, err
 	}
 	encrypted := a.Seal(nil, nonce, data, aad)
-	record := file{Header: head, Nonce: base64.StdEncoding.EncodeToString(nonce),
+	record := File{Header: head, Nonce: base64.StdEncoding.EncodeToString(nonce),
 		Ciphertext: base64.StdEncoding.EncodeToString(encrypted)}
 	if err := addChecksum(&record); err != nil {
 		zero(encrypted)
@@ -278,7 +278,7 @@ func Inspect(dir string) (Header, error) {
 		return Header{}, err
 	}
 	defer f.Close()
-	var value file
+	var value File
 	if err = json.NewDecoder(io.LimitReader(f, maxFileSize+1)).Decode(&value); err != nil {
 		return Header{}, err
 	}
@@ -297,7 +297,7 @@ func Decode(dir, password, configuredAlgorithm string) (Snapshot, Header, error)
 		return Snapshot{}, Header{}, err
 	}
 	defer zero(raw)
-	var record file
+	var record File
 	if err = json.Unmarshal(raw, &record); err != nil {
 		return Snapshot{}, Header{}, ErrCorrupted
 	}
@@ -319,7 +319,7 @@ func Decode(dir, password, configuredAlgorithm string) (Snapshot, Header, error)
 	}
 	key := argon2.IDKey([]byte(password), salt, h.Time, h.Memory, h.Threads, 32)
 	defer zero(key)
-	a, err := aeadFor(h.Algorithm, key)
+	a, err := AEADFor(h.Algorithm, key)
 	if err != nil {
 		return Snapshot{}, h, err
 	}

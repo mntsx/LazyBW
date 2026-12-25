@@ -46,7 +46,7 @@ func keyctl(op, a, b, c, d uintptr) (uintptr, error) {
 	return value, nil
 }
 
-func createKernelSource(material *[64]byte) (secretKeySource, error) {
+func createKernelSource(material *[64]byte) (SecretKeySource, error) {
 	// Copy key creation to the pinned worker, then wipe the caller's copy.
 	requests := make(chan kernelRequest)
 	ready := make(chan error, 1)

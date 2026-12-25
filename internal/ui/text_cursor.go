@@ -5,8 +5,8 @@ import (
 	"unicode/utf8"
 )
 
-// visibleText shows a window containing the caret without inserting cells.
-func visibleText(text string, caret, width int) (string, int) {
+// VisibleText shows a window containing the caret without inserting cells.
+func VisibleText(text string, caret, width int) (string, int) {
 	if width <= 0 {
 		return "", 0
 	}
@@ -17,10 +17,10 @@ func visibleText(text string, caret, width int) (string, int) {
 	return string(runes[start:end]), caret - start
 }
 
-// detailDisplayLines produces the editor viewport rows. In unwrapped mode every
+// DetailDisplayLines produces the editor viewport rows. In unwrapped mode every
 // explicit line shares one horizontal origin, so moving through a long line
 // scrolls the whole textbox as a single block.
-func detailDisplayLines(value string, caret, width int, wrap bool) ([]string, int, int) {
+func DetailDisplayLines(value string, caret, width int, wrap bool) ([]string, int, int) {
 	if width <= 0 {
 		return nil, 0, 0
 	}
@@ -69,23 +69,35 @@ func detailDisplayLines(value string, caret, width int, wrap bool) ([]string, in
 
 // detailDisplayOffsets maps each displayed rune to its original input index.
 func detailDisplayOffsets(value string, caret, width int, wrap bool) [][]int {
-	if width <= 0 { return nil }
+	if width <= 0 {
+		return nil
+	}
 	logical := strings.Split(value, "\n")
 	caret = max(0, min(caret, utf8.RuneCountInString(value)))
 	logicalCol := 0
 	for i, char := range []rune(value) {
-		if i >= caret { break }
-		if char == '\n' { logicalCol = 0 } else { logicalCol++ }
+		if i >= caret {
+			break
+		}
+		if char == '\n' {
+			logicalCol = 0
+		} else {
+			logicalCol++
+		}
 	}
 	offsets := make([][]int, 0, len(logical))
 	lineStart, horizontalStart := 0, 0
-	if !wrap { horizontalStart = max(0, logicalCol-width+1) }
+	if !wrap {
+		horizontalStart = max(0, logicalCol-width+1)
+	}
 	for i, line := range logical {
 		runes := []rune(line)
 		if !wrap {
 			from := min(horizontalStart, len(runes))
 			row := make([]int, len(runes[from:min(len(runes), horizontalStart+width)]))
-			for j := range row { row[j] = lineStart + from + j }
+			for j := range row {
+				row[j] = lineStart + from + j
+			}
 			offsets = append(offsets, row)
 		} else {
 			chunks := max(1, (len(runes)+width)/width)
@@ -93,18 +105,22 @@ func detailDisplayOffsets(value string, caret, width int, wrap bool) [][]int {
 				from := chunk * width
 				to := min(len(runes), from+width)
 				row := make([]int, to-from)
-				for j := range row { row[j] = lineStart + from + j }
+				for j := range row {
+					row[j] = lineStart + from + j
+				}
 				offsets = append(offsets, row)
 			}
 		}
 		lineStart += len(runes)
-		if i < len(logical)-1 { lineStart++ }
+		if i < len(logical)-1 {
+			lineStart++
+		}
 	}
 	return offsets
 }
 
-// editCaretPoint maps the active textbox caret to the canvas coordinates.
-func (a *App) editCaretPoint(width, height int) (int, int, bool) {
+// EditCaretPoint maps the active textbox caret to the canvas coordinates.
+func (a *App) EditCaretPoint(width, height int) (int, int, bool) {
 	s := a.S
 	if s.Popup != nil || s.Mode == DialogServer || s.Mode == DialogBackend || s.Screen == AuthChecking || s.Busy {
 		return 0, 0, false
@@ -113,17 +129,17 @@ func (a *App) editCaretPoint(width, height int) (int, int, bool) {
 		if s.AuthFocus >= 2 {
 			return 0, 0, false
 		}
-		g := authGeometry(width, height, s.Screen)
-		line := g.firstY
+		g := AuthGeometry(width, height, s.Screen)
+		line := g.FirstY
 		if s.Screen == AuthClient && s.AuthFocus == 1 {
-			line = g.secondY
+			line = g.SecondY
 		}
-		value := a.authValue()
+		value := a.AuthValue()
 		if value == "" {
-			return g.fieldX - 1, line, true
+			return g.FieldX - 1, line, true
 		}
-		_, col := visibleText(value, s.Caret, g.fieldWidth)
-		return g.fieldX + col, line, true
+		_, col := VisibleText(value, s.Caret, g.FieldWidth)
+		return g.FieldX + col, line, true
 	}
 	if s.Mode == DialogReprompt {
 		w := min(66, width-4)
@@ -132,19 +148,19 @@ func (a *App) editCaretPoint(width, height int) (int, int, bool) {
 		if value == "" {
 			return x + 3, y + 5, true
 		}
-		_, col := visibleText(value, s.Caret, w-8)
+		_, col := VisibleText(value, s.Caret, w-8)
 		return x + 4 + col, y + 5, true
 	}
 	switch s.Mode {
 	case Find:
-		if a.itemW < 5 {
+		if a.ItemW < 5 {
 			return 0, 0, false
 		}
 		if s.Search == "" {
-			return a.itemX + 1, height - 4, true
+			return a.ItemX + 1, height - 4, true
 		}
-		_, col := visibleText(s.Search, s.Caret, a.itemW-4)
-		return a.itemX + 2 + col, height - 4, true
+		_, col := VisibleText(s.Search, s.Caret, a.ItemW-4)
+		return a.ItemX + 2 + col, height - 4, true
 	case DialogName, DialogField, DialogFolder:
 		if s.FormFocus != 0 {
 			return 0, 0, false
@@ -155,15 +171,15 @@ func (a *App) editCaretPoint(width, height int) (int, int, bool) {
 		if s.Input == "" {
 			return x - 1, y, true
 		}
-		_, col := visibleText(s.Input, s.Caret, w-8)
+		_, col := VisibleText(s.Input, s.Caret, w-8)
 		return x + col, y, true
 	case Edit:
-		if a.detailH < 4 || a.detailW < 5 {
+		if a.DetailH < 4 || a.DetailW < 5 {
 			return 0, 0, false
 		}
-		_, line, col := detailDisplayLines(s.Input, s.Caret, a.detailW-4, s.InputWrap)
-		startLine := max(0, line-(a.detailH-4))
-		return a.detailX + 2 + col, a.detailY + 3 + line - startLine, true
+		_, line, col := DetailDisplayLines(s.Input, s.Caret, a.DetailW-4, s.InputWrap)
+		startLine := max(0, line-(a.DetailH-4))
+		return a.DetailX + 2 + col, a.DetailY + 3 + line - startLine, true
 	}
 	return 0, 0, false
 }

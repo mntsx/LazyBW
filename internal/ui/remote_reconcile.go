@@ -310,7 +310,7 @@ func (s *State) ApplyRemoteReview(review *bitwarden.RemoteReview, track bool) {
 	}
 	s.Revealed = make(map[string]bool)
 	s.recompute()
-	s.loadFields()
+	s.LoadFields()
 }
 
 // GroundFieldChanged reports a remote baseline difference since session start.
@@ -382,9 +382,9 @@ func groundContent(raw map[string]any) map[string]any {
 	return value
 }
 
-// acknowledgePushedGround clears remote indicators only for fields pushed
+// AcknowledgePushedGround clears remote indicators only for fields pushed
 // successfully. Other remotely changed fields retain their session markers.
-func (s *State) acknowledgePushedGround(oldID, newID string,
+func (s *State) AcknowledgePushedGround(oldID, newID string,
 	before, after, remote map[string]any) {
 	if s.InitialGrounds == nil || before == nil || after == nil || remote == nil {
 		return
@@ -465,61 +465,61 @@ func updatePushedPaths(initial, before, after, remote map[string]any) {
 	}
 }
 
-// pushedEntry identifies an entity whose write was confirmed by bw create/edit.
+// PushedEntry identifies an entity whose write was confirmed by bw create/edit.
 // The final synced list determines the canonical post-push ground value.
-type pushedEntry struct {
-	entity string
-	id     string
-	change *vault.Change
+type PushedEntry struct {
+	Entity string
+	Id     string
+	Change *vault.Change
 }
 
 // AcceptPushedSnapshot replaces provisional bw edit/create responses with the
 // authoritative synced representation for pushed entries alone. Unrelated
 // remote activity must still appear as a conflict during the next check.
 func (s *State) AcceptPushedSnapshot(
-	review *bitwarden.RemoteReview, pushed []pushedEntry,
+	review *bitwarden.RemoteReview, pushed []PushedEntry,
 ) bool {
 	if review == nil {
 		return false
 	}
 	for _, entry := range pushed {
-		if entry.change.Kind == vault.Deleted {
-			if entry.entity == "item" && review.Items[entry.id] != nil ||
-				entry.entity == "folder" && review.Folders[entry.id] != nil {
+		if entry.Change.Kind == vault.Deleted {
+			if entry.Entity == "item" && review.Items[entry.Id] != nil ||
+				entry.Entity == "folder" && review.Folders[entry.Id] != nil {
 				return false
 			}
 			continue
 		}
-		if entry.entity == "item" && review.Items[entry.id] == nil ||
-			entry.entity == "folder" && review.Folders[entry.id] == nil {
+		if entry.Entity == "item" && review.Items[entry.Id] == nil ||
+			entry.Entity == "folder" && review.Folders[entry.Id] == nil {
 			return false
 		}
 	}
 	for _, entry := range pushed {
-		if entry.change.Kind == vault.Deleted {
+		if entry.Change.Kind == vault.Deleted {
 			continue
 		}
-		if entry.entity == "item" {
-			clean := vault.Clone(review.Items[entry.id])
-			if before := s.Originals[entry.id]; before != nil {
+		if entry.Entity == "item" {
+			clean := vault.Clone(review.Items[entry.Id])
+			if before := s.Originals[entry.Id]; before != nil {
 				if owner, ok := before["_owner_name"].(string); ok {
 					clean["_owner_name"] = owner
 				}
 			}
-			s.Originals[entry.id] = vault.Clone(clean)
+			s.Originals[entry.Id] = vault.Clone(clean)
 			for _, it := range s.Items {
-				if it.ID() == entry.id {
+				if it.ID() == entry.Id {
 					it.Raw = vault.Clone(clean)
 					break
 				}
 			}
-			s.acknowledgePushedGround(entry.id, entry.id,
-				entry.change.Before, entry.change.After, clean)
+			s.AcknowledgePushedGround(entry.Id, entry.Id,
+				entry.Change.Before, entry.Change.After, clean)
 		} else {
-			clean := vault.Clone(review.Folders[entry.id])
-			s.FolderOriginals[entry.id] = vault.Clone(clean)
+			clean := vault.Clone(review.Folders[entry.Id])
+			s.FolderOriginals[entry.Id] = vault.Clone(clean)
 			for index, folder := range s.Folders {
-				if fmt.Sprint(folder["id"]) == entry.id {
+				if fmt.Sprint(folder["id"]) == entry.Id {
 					s.Folders[index] = clean
 					break
 				}
@@ -528,6 +528,6 @@ func (s *State) AcceptPushedSnapshot(
 	}
 	s.UnverifiedPush = false
 	s.recompute()
-	s.loadFields()
+	s.LoadFields()
 	return true
 }

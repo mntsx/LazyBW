@@ -125,7 +125,7 @@ type State struct {
 	InputEncryptedLimit                int
 	AuthID, AuthSecret, Master         string
 	ClientUnauthenticated              bool
-	masterSealed                       *vault.Sealed
+	MasterSealed                       *vault.Sealed
 	masterProtected                    bool
 	AuthFocus                          int
 	AuthVisible                        bool
@@ -198,7 +198,7 @@ func (s *State) ProtectMaster() error {
 		if err != nil {
 			return err
 		}
-		s.masterSealed = value.(*vault.Sealed)
+		s.MasterSealed = value.(*vault.Sealed)
 		s.Master = ""
 	}
 	s.masterProtected = true
@@ -206,10 +206,10 @@ func (s *State) ProtectMaster() error {
 }
 
 func (s *State) MasterText() string {
-	if !s.masterProtected || s.masterSealed == nil {
+	if !s.masterProtected || s.MasterSealed == nil {
 		return s.Master
 	}
-	value, err := s.CLI.Cipher.Open(s.masterSealed)
+	value, err := s.CLI.Cipher.Open(s.MasterSealed)
 	if err != nil {
 		s.Notice = "Cannot decrypt the master password"
 		return ""
@@ -231,28 +231,28 @@ func (s *State) SetMasterText(value string) error {
 		return err
 	}
 	// Replace the previous ciphertext only after the new value is sealed.
-	if s.masterSealed != nil {
-		for i := range s.masterSealed.Data {
-			s.masterSealed.Data[i] = 0
+	if s.MasterSealed != nil {
+		for i := range s.MasterSealed.Data {
+			s.MasterSealed.Data[i] = 0
 		}
-		for i := range s.masterSealed.Nonce {
-			s.masterSealed.Nonce[i] = 0
+		for i := range s.MasterSealed.Nonce {
+			s.MasterSealed.Nonce[i] = 0
 		}
 	}
-	s.masterSealed = sealed.(*vault.Sealed)
+	s.MasterSealed = sealed.(*vault.Sealed)
 	s.Master = ""
 	return nil
 }
 
 func (s *State) ClearMaster() {
-	if s.masterSealed != nil {
-		for i := range s.masterSealed.Data {
-			s.masterSealed.Data[i] = 0
+	if s.MasterSealed != nil {
+		for i := range s.MasterSealed.Data {
+			s.MasterSealed.Data[i] = 0
 		}
-		for i := range s.masterSealed.Nonce {
-			s.masterSealed.Nonce[i] = 0
+		for i := range s.MasterSealed.Nonce {
+			s.MasterSealed.Nonce[i] = 0
 		}
-		s.masterSealed = nil
+		s.MasterSealed = nil
 	}
 	s.Master = ""
 }
@@ -288,7 +288,7 @@ func (s *State) Loaded(items []*vault.Item, folders []map[string]any) {
 	s.Focus = PaneItems
 	s.recompute()
 }
-func (s *State) RebuildFromStaging() { s.recompute(); s.loadFields() }
+func (s *State) RebuildFromStaging() { s.recompute(); s.LoadFields() }
 func (s *State) Filtered() []*vault.Item {
 	out := make([]*vault.Item, 0, len(s.Items))
 	for _, it := range s.Items {
@@ -366,7 +366,7 @@ func (s *State) OpenItem() {
 	}
 	s.SelectedID = it.ID()
 	s.FieldIndex = 0
-	s.loadFields()
+	s.LoadFields()
 	s.Focus = PaneContent
 }
 func (s *State) CloseItem() {
@@ -409,7 +409,7 @@ func (s *State) SelectedItem() *vault.Item {
 	}
 	return nil
 }
-func (s *State) loadFields() {
+func (s *State) LoadFields() {
 	it := s.SelectedItem()
 	if it == nil {
 		s.Fields = nil
@@ -645,7 +645,7 @@ func (s *State) SwitchCheckbox() error {
 			s.RepromptApprovedID = item.ID()
 		}
 		s.Stage.Record("item", item.Raw, vault.TypeNames[item.Type()], s.Originals)
-		s.loadFields()
+		s.LoadFields()
 		return nil
 	}
 	current, err := f.Reveal(s.CLI.Cipher)
@@ -660,7 +660,7 @@ func (s *State) SwitchCheckbox() error {
 		return err
 	}
 	s.Stage.Record("item", item.Raw, vault.TypeNames[item.Type()], s.Originals)
-	s.loadFields()
+	s.LoadFields()
 	return nil
 }
 
@@ -676,7 +676,7 @@ func (s *State) ExitEdit() {
 	s.AuthVisible = false // Never carry editor visibility into authentication.
 	s.EditPath = nil
 	s.EditNewWebsite = false
-	s.loadFields()
+	s.LoadFields()
 }
 func (s *State) CreateItem(typ int, name string) {
 	if s.LocalMode {
@@ -747,7 +747,7 @@ func (s *State) DeleteFolder() {
 	s.Filters[2] = 0 // Keep No Folder highlighted, without applying its filter.
 	s.FilterFolder = -1
 	s.recompute()
-	s.loadFields()
+	s.LoadFields()
 }
 func (s *State) removeItem(id string) {
 	for i, v := range s.Items {
@@ -795,7 +795,7 @@ func (s *State) Restore(change *vault.Change) {
 		}
 	}
 	s.recompute()
-	s.loadFields()
+	s.LoadFields()
 }
 func (s *State) CommitRemote(ch *vault.Change, remote map[string]any) {
 	if ch == nil {
@@ -822,7 +822,7 @@ func (s *State) CommitRemote(ch *vault.Change, remote map[string]any) {
 		vault.SortedItems(s.Items)
 		delete(s.Originals, oldID)
 		s.Originals[item.ID()] = vault.Clone(remote)
-		s.acknowledgePushedGround(oldID, item.ID(), ch.Before, ch.After, remote)
+		s.AcknowledgePushedGround(oldID, item.ID(), ch.Before, ch.After, remote)
 		if s.SelectedID == oldID {
 			s.SelectedID = item.ID()
 		}
@@ -853,7 +853,7 @@ func (s *State) CommitRemote(ch *vault.Change, remote map[string]any) {
 		}
 	}
 	s.recompute()
-	s.loadFields()
+	s.LoadFields()
 }
 func (s *State) FieldStatus(f vault.Field) vault.Kind {
 	it := s.SelectedItem()
@@ -874,14 +874,14 @@ func (s *State) recordEdit() {
 		s.editRedo = nil
 	}
 }
-func (s *State) selection() (int, int, bool) {
+func (s *State) Selection() (int, int, bool) {
 	if s.SelectionAnchor < 0 || s.SelectionAnchor == s.Caret {
 		return 0, 0, false
 	}
 	return min(s.SelectionAnchor, s.Caret), max(s.SelectionAnchor, s.Caret), true
 }
 func (s *State) deleteSelection() bool {
-	start, end, ok := s.selection()
+	start, end, ok := s.Selection()
 	if !ok {
 		return false
 	}

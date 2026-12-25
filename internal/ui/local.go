@@ -12,9 +12,9 @@ import (
 	"github.com/miguelmnts/lazybw-go/internal/vault"
 )
 
-// backupJob contains an immutable snapshot of confirmed remote data.
-type backupJob struct {
-	data      localvault.Snapshot
+// BackupJob contains an immutable snapshot of confirmed remote data.
+type BackupJob struct {
+	Data      localvault.Snapshot
 	region    string
 	path      string
 	algorithm string
@@ -32,14 +32,14 @@ func (a *App) checkOfflineStartup(ctx context.Context) {
 	probeCtx, cancel := context.WithTimeout(ctx, time.Second)
 	available := network.Reachable(probeCtx, url)
 	cancel()
-	if ctx.Err() != nil || a.gui == nil {
+	if ctx.Err() != nil || a.Gui == nil {
 		return
 	}
 	if available {
-		a.startup(ctx, a.gui, true)
+		a.startup(ctx, a.Gui, true)
 		return
 	}
-	a.gui.Update(func(*gocui.Gui) error {
+	a.Gui.Update(func(*gocui.Gui) error {
 		a.S.ServerConnected = false
 		a.S.Screen = AuthClient
 		a.S.Busy = false
@@ -49,19 +49,19 @@ func (a *App) checkOfflineStartup(ctx context.Context) {
 	})
 }
 
-func formatReplicaTimestamp(created string) string {
+func FormatReplicaTimestamp(created string) string {
 	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
 		if parsed, err := time.Parse(layout, created); err == nil {
-			return parsed.Format(minuteTimestampLayout)
+			return parsed.Format(MinuteTimestampLayout)
 		}
 	}
-	if len(created) >= len(minuteTimestampLayout) {
-		return created[:len(minuteTimestampLayout)]
+	if len(created) >= len(MinuteTimestampLayout) {
+		return created[:len(MinuteTimestampLayout)]
 	}
 	return created
 }
 
-func (a *App) switchToLocal() {
+func (a *App) SwitchToLocal() {
 	s := a.S
 	s.Server = "local"
 	s.LocalMode = true
@@ -79,7 +79,7 @@ func (a *App) switchToLocal() {
 	if h, err := localvault.Inspect(s.Config.Local.VaultPath); err == nil {
 		s.LocalOrigin = h.Origin
 		s.LocalAlgorithm = h.Algorithm
-		s.LocalReplicaCreated = formatReplicaTimestamp(h.Created)
+		s.LocalReplicaCreated = FormatReplicaTimestamp(h.Created)
 	}
 }
 
@@ -97,7 +97,7 @@ func (a *App) openServerPicker() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.pickerCancel = cancel
-	if a.gui == nil {
+	if a.Gui == nil {
 		return
 	}
 	desired := s.Server
@@ -128,7 +128,7 @@ func (a *App) openServerPicker() {
 				// failed probes. A successful probe restores it immediately.
 				ready := good
 				outageConfirmed := !good && now.Sub(failedSince) >= interval
-				a.gui.Update(func(*gocui.Gui) error {
+				a.Gui.Update(func(*gocui.Gui) error {
 					if a.S.Mode != DialogServer {
 						return nil
 					}
@@ -170,7 +170,7 @@ func (a *App) openBackendPicker() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.pickerCancel = cancel
-	if a.gui == nil {
+	if a.Gui == nil {
 		return
 	}
 	for index, mode := range []bitwarden.BackendMode{bitwarden.BackendBW, bitwarden.BackendBWServe} {
@@ -179,7 +179,7 @@ func (a *App) openBackendPicker() {
 			if ctx.Err() != nil {
 				return
 			}
-			a.gui.Update(func(*gocui.Gui) error {
+			a.Gui.Update(func(*gocui.Gui) error {
 				if a.S.Mode == DialogBackend {
 					a.S.BackendReady[i] = err == nil
 					if err == nil && !a.S.BackendMoved && bitwarden.BackendMode(a.S.Backend) == mode {
@@ -220,10 +220,10 @@ func (a *App) selectBackendChoice() {
 	s.Screen = AuthChecking
 	go func() {
 		err := s.CLI.SelectBackend(context.Background(), mode)
-		if a.gui == nil {
+		if a.Gui == nil {
 			return
 		}
-		a.gui.Update(func(*gocui.Gui) error {
+		a.Gui.Update(func(*gocui.Gui) error {
 			if err != nil {
 				s.Busy = false
 				s.Screen = AuthClient
@@ -232,7 +232,7 @@ func (a *App) selectBackendChoice() {
 			}
 			s.Backend = mode
 			s.BackendSelected = true
-			go a.startup(context.Background(), a.gui, true)
+			go a.startup(context.Background(), a.Gui, true)
 			return nil
 		})
 	}()
@@ -254,7 +254,7 @@ func (a *App) selectServerChoice() {
 			return
 		}
 		a.closeServerPicker()
-		a.switchToLocal()
+		a.SwitchToLocal()
 		return
 	}
 	if choice < 0 || choice > 1 || !s.ServerReady[choice] {
@@ -281,8 +281,8 @@ func (a *App) selectServerChoice() {
 	s.Screen = AuthChecking
 	s.Busy = true
 	s.BusyMessage = "Checking Bitwarden session"
-	if a.gui != nil {
-		go a.startup(context.Background(), a.gui, true)
+	if a.Gui != nil {
+		go a.startup(context.Background(), a.Gui, true)
 	}
 }
 
@@ -297,8 +297,8 @@ func (a *App) localWarning() string {
 	return ""
 }
 
-// confirmedSnapshot excludes staged changes and all organization-owned items.
-func (a *App) confirmedSnapshot() localvault.Snapshot {
+// ConfirmedSnapshot excludes staged changes and all organization-owned items.
+func (a *App) ConfirmedSnapshot() localvault.Snapshot {
 	s := a.S
 	data := localvault.Snapshot{Items: []map[string]any{}, Folders: []map[string]any{}}
 	for _, item := range s.Originals {
@@ -319,82 +319,82 @@ func (a *App) backupAllowed() bool {
 		a.localWarning() == ""
 }
 
-// queueBackup schedules a snapshot without accessing Bitwarden again.
-func (a *App) queueBackup() {
+// QueueBackup schedules a snapshot without accessing Bitwarden again.
+func (a *App) QueueBackup() {
 	a.queueBackupAt(0)
 }
 
 // prepareBackup snapshots only confirmed data before any background work begins.
-func (a *App) prepareBackup() backupJob {
+func (a *App) prepareBackup() BackupJob {
 	cfg := a.S.Config.Local
-	return backupJob{data: a.confirmedSnapshot(), region: a.S.Server,
+	return BackupJob{Data: a.ConfirmedSnapshot(), region: a.S.Server,
 		path: cfg.VaultPath, algorithm: cfg.VaultEncryption,
 		session: a.S.LocalSession}
 }
 
-// queueBackupAfterRegistration delays the backup until the registration notice expires.
+// QueueBackupAfterRegistration delays the backup until the registration notice expires.
 // A later registration replaces and moves the pending backup to the end of the queue.
-func (a *App) queueBackupAfterRegistration() {
+func (a *App) QueueBackupAfterRegistration() {
 	a.queueBackupAt(time.Second)
 }
 
 // queueBackupAt keeps at most one pending backup, always using the latest
 // confirmed snapshot. A backup already being written is never interrupted.
 func (a *App) queueBackupAt(delay time.Duration) {
-	if !a.backupAllowed() || a.backupJobs == nil {
+	if !a.backupAllowed() || a.BackupJobs == nil {
 		return
 	}
 	job := a.prepareBackup()
-	a.backupMu.Lock()
-	if a.backupPending == nil {
-		a.jobsPending.Add(1)
+	a.BackupMu.Lock()
+	if a.BackupPending == nil {
+		a.JobsPending.Add(1)
 	}
-	a.backupPending = &job
-	a.backupDue = time.Now().Add(delay)
-	a.backupMu.Unlock()
+	a.BackupPending = &job
+	a.BackupDue = time.Now().Add(delay)
+	a.BackupMu.Unlock()
 	select {
-	case a.backupJobs <- struct{}{}:
+	case a.BackupJobs <- struct{}{}:
 	default:
 	}
 }
 
-// setRegistrationInProgress defers a queued backup until the current remote
+// SetRegistrationInProgress defers a queued backup until the current remote
 // registration batch is committed (or finishes with an error).
-func (a *App) setRegistrationInProgress(active bool) {
-	a.backupMu.Lock()
+func (a *App) SetRegistrationInProgress(active bool) {
+	a.BackupMu.Lock()
 	a.registrationInProgress = active
-	a.backupMu.Unlock()
-	if !active && a.backupJobs != nil {
+	a.BackupMu.Unlock()
+	if !active && a.BackupJobs != nil {
 		select {
-		case a.backupJobs <- struct{}{}:
+		case a.BackupJobs <- struct{}{}:
 		default:
 		}
 	}
 }
 
-// nextBackup waits until the newest pending backup is due. Replacements reset
+// NextBackup waits until the newest pending backup is due. Replacements reset
 // its deadline without adding another job or an additional CLI operation.
-func (a *App) nextBackup(ctx context.Context) (backupJob, bool) {
+func (a *App) NextBackup(ctx context.Context) (BackupJob, bool) {
 	for {
-		a.backupMu.Lock()
-		if a.backupPending != nil && !a.registrationInProgress &&
-			!time.Now().Before(a.backupDue) {
-			job := *a.backupPending
-			a.backupPending = nil
-			a.backupMu.Unlock()
+		a.BackupMu.Lock()
+		if a.BackupPending != nil && !a.registrationInProgress &&
+			!time.Now().Before(a.BackupDue) {
+			job := *a.BackupPending
+			a.BackupPending = nil
+			a.BackupMu.Unlock()
 			return job, true
 		}
 		var delay time.Duration
-		hasPending := a.backupPending != nil && !a.registrationInProgress
+		hasPending := a.BackupPending != nil && !a.registrationInProgress
 		if hasPending {
-			delay = time.Until(a.backupDue)
+			delay = time.Until(a.BackupDue)
 		}
-		a.backupMu.Unlock()
+		a.BackupMu.Unlock()
 		if !hasPending {
 			select {
 			case <-ctx.Done():
-				return backupJob{}, false
-			case <-a.backupJobs:
+				return BackupJob{}, false
+			case <-a.BackupJobs:
 			}
 			continue
 		}
@@ -402,8 +402,8 @@ func (a *App) nextBackup(ctx context.Context) (backupJob, bool) {
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return backupJob{}, false
-		case <-a.backupJobs:
+			return BackupJob{}, false
+		case <-a.BackupJobs:
 			timer.Stop()
 		case <-timer.C:
 		}
@@ -412,12 +412,12 @@ func (a *App) nextBackup(ctx context.Context) (backupJob, bool) {
 
 func (a *App) backupWorker(ctx context.Context) {
 	for {
-		job, ok := a.nextBackup(ctx)
+		job, ok := a.NextBackup(ctx)
 		if !ok {
 			return
 		}
 		// A pending registration confirmation has finished before this spinner.
-		a.gui.Update(func(*gocui.Gui) error {
+		a.Gui.Update(func(*gocui.Gui) error {
 			if a.S.Notice == "Edits pushed" {
 				a.S.ClearWorkspaceNotice()
 			}
@@ -427,22 +427,22 @@ func (a *App) backupWorker(ctx context.Context) {
 		})
 		started := time.Now()
 		jobCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		err := replica.Write(jobCtx, job.data, job.region, job.path,
+		err := replica.Write(jobCtx, job.Data, job.region, job.path,
 			job.algorithm, job.session, a.S.CLI.Cipher)
 		// Keep the spinner visible for fast snapshots.
 		if wait := 180*time.Millisecond - time.Since(started); wait > 0 {
 			time.Sleep(wait)
 		}
 		cancel()
-		a.gui.Update(func(*gocui.Gui) error {
-			a.jobsPending.Add(-1)
+		a.Gui.Update(func(*gocui.Gui) error {
+			a.JobsPending.Add(-1)
 			a.S.BackupBusy = false
 			if err != nil {
 				a.S.SetWorkspaceNotice("Local backup failed", CRed)
 			} else {
 				a.S.SetWorkspaceNotice("Local vault backed up", CBlue)
 			}
-			return a.quitResult(nil)
+			return a.QuitResult(nil)
 		})
 	}
 }
@@ -452,7 +452,7 @@ func (a *App) offlineRender(c *Canvas) {
 	c.Text(max(0, (c.W-len(title))/2), c.H/2-2, title, CRed, CDefault)
 	w := 12
 	x := (c.W - w) / 2
-	a.authButton(c, x, c.H/2+1, w, "QUIT", CRed, false, false)
+	a.AuthButton(c, x, c.H/2+1, w, "QUIT", CRed, false, false)
 	authHints(c, c.H-3, a.configuredHint("offline", "quit", "quit"))
-	drawMainBorders(c, nil, nil, -1)
+	DrawMainBorders(c, nil, nil, -1)
 }

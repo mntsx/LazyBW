@@ -52,16 +52,16 @@ const (
 // A half-block draws one solid, visually thick vertical marker in a single
 // terminal cell. Multiple box-drawing columns would produce parallel lines.
 const (
-	selectionStripeWidth = 1
+	SelectionStripeWidth = 1
 	// The stripe is anchored at the original panel position; the visual
 	// notch was caused by its quarter-cell padding glyphs, not its x offset.
-	selectionStripeInset = 0
-	selectionStripeGlyph = '▐'
+	SelectionStripeInset = 0
+	SelectionStripeGlyph = '▐'
 	// Items and Content use full-cell width with half-height end caps.
 	// Sidebar indicators continue to use the narrower selectionStripeGlyph.
-	selectionStripeCenterMask = '█'
-	itemRowHeight             = 3 // two text rows plus one shared half-and-half padding row
-	contentRowHeight          = 3 // two text rows plus one shared half-and-half padding row
+	SelectionStripeCenterMask = '█'
+	ItemRowHeight             = 3 // two text rows plus one shared half-and-half padding row
+	ContentRowHeight          = 3 // two text rows plus one shared half-and-half padding row
 )
 
 // The stripe has its own column. It touches the selected background at its
@@ -71,7 +71,7 @@ const (
 // selected background, and stripe color in its two ANSI color channels.
 func drawSelectionStripe(c *Canvas, x, y, height, color, _ int) {
 	for dy := 0; dy < height; dy++ {
-		c.Put(x+selectionStripeInset, y+dy, selectionStripeGlyph, color, CDefault)
+		c.Put(x+SelectionStripeInset, y+dy, SelectionStripeGlyph, color, CDefault)
 	}
 }
 
@@ -79,7 +79,7 @@ func drawSelectionStripe(c *Canvas, x, y, height, color, _ int) {
 // Foreground color avoids rectangular artifacts from BG masks.
 func drawBalancedSelectionStripe(c *Canvas, x, y, height, color int) {
 	for dy := 0; dy < height; dy++ {
-		c.Put(x+selectionStripeInset, y+dy, selectionStripeCenterMask, color, CDefault)
+		c.Put(x+SelectionStripeInset, y+dy, SelectionStripeCenterMask, color, CDefault)
 	}
 }
 
@@ -91,7 +91,7 @@ func drawBalancedSelectionStripe(c *Canvas, x, y, height, color int) {
 func drawSharedVerticalPadding(
 	c *Canvas, x, y, width, previousBG, currentBG, previousStripe, currentStripe int,
 ) {
-	for xx := x + selectionStripeInset + selectionStripeWidth; xx < x+width; xx++ {
+	for xx := x + SelectionStripeInset + SelectionStripeWidth; xx < x+width; xx++ {
 		switch {
 		case previousBG == currentBG:
 			c.Put(xx, y, ' ', CWhite, currentBG)
@@ -105,15 +105,15 @@ func drawSharedVerticalPadding(
 	}
 	switch {
 	case previousStripe >= 0 && currentStripe >= 0 && previousStripe == currentStripe:
-		c.Put(x+selectionStripeInset, y, selectionStripeCenterMask, currentStripe, CDefault)
+		c.Put(x+SelectionStripeInset, y, SelectionStripeCenterMask, currentStripe, CDefault)
 	case currentStripe >= 0:
 		// Upper edge: stripe begins at the lower half of this cell.
-		c.Put(x+selectionStripeInset, y, '▄', currentStripe, CDefault)
+		c.Put(x+SelectionStripeInset, y, '▄', currentStripe, CDefault)
 	case previousStripe >= 0:
 		// Lower edge: stripe ends at the upper half of this cell.
-		c.Put(x+selectionStripeInset, y, '▀', previousStripe, CDefault)
+		c.Put(x+SelectionStripeInset, y, '▀', previousStripe, CDefault)
 	default:
-		c.Put(x+selectionStripeInset, y, ' ', CWhite, CDefault)
+		c.Put(x+SelectionStripeInset, y, ' ', CWhite, CDefault)
 	}
 }
 
@@ -212,10 +212,10 @@ func (c *Canvas) Render() string {
 				cell.Dim != lastDim {
 				b.WriteString("\x1b[0m")
 				if cell.FG >= 0 {
-					b.WriteString(colorCode(cell.FG, false))
+					b.WriteString(ColorCode(cell.FG, false))
 				}
 				if cell.BG >= 0 {
-					b.WriteString(colorCode(cell.BG, true))
+					b.WriteString(ColorCode(cell.BG, true))
 				}
 				// awesome-gocui overwrites SGR attributes when parsing a
 				// subsequent color. Emit weight AFTER foreground/background.
@@ -236,7 +236,7 @@ func (c *Canvas) Render() string {
 	b.WriteString("\x1b[0m")
 	return b.String()
 }
-func colorCode(v int, bg bool) string {
+func ColorCode(v int, bg bool) string {
 	if v >= 1<<24 {
 		rgb := v & 0xffffff
 		if bg {
@@ -264,7 +264,7 @@ func colorCode(v int, bg bool) string {
 	}
 	return fmt.Sprintf("\x1b[%dm", 30+v)
 }
-func minWidth(s string, w int) string {
+func MinWidth(s string, w int) string {
 	if w <= 0 {
 		return ""
 	}
@@ -280,11 +280,11 @@ type borderSection struct {
 	x0, x1, y int
 }
 
-// drawMainBorders combines the outer frame, panel dividers and footer.
+// DrawMainBorders combines the outer frame, panel dividers and footer.
 // Bold light box-drawing characters provide an intermediate visual weight
 // between the original heavy white rules and the regular blue title rules.
 // A negative footerY requests just the outer frame (authentication screens).
-func drawMainBorders(c *Canvas, separators []int, sideRows []int, footerY int, sections ...borderSection) {
+func DrawMainBorders(c *Canvas, separators []int, sideRows []int, footerY int, sections ...borderSection) {
 	const (
 		left = 1 << iota
 		right
@@ -353,7 +353,7 @@ func drawMainBorders(c *Canvas, separators []int, sideRows []int, footerY int, s
 	}
 }
 
-func (a *App) icon(section, name string) string {
+func (a *App) Icon(section, name string) string {
 	return a.S.Config.Icon(section, name)
 }
 
@@ -362,23 +362,23 @@ func (a *App) itemIcon(itemType int) string {
 		vault.Login: "login", vault.SecureNote: "secure_note", vault.Card: "card",
 		vault.Identity: "identity", vault.SSHKey: "ssh_key",
 	}[itemType]
-	return a.icon("items", name)
+	return a.Icon("items", name)
 }
 
 func (a *App) fieldIcon(option customFieldOption) string {
 	if option.Name == "Website" {
-		return a.icon("contents", "web")
+		return a.Icon("contents", "web")
 	}
 	name := map[int]string{0: "text", 1: "hidden", 2: "checkbox", 3: "linked"}[option.BitwardenType]
-	return a.icon("contents", name)
+	return a.Icon("contents", name)
 }
 
-func (a *App) mainRender(c *Canvas) {
+func (a *App) MainRender(c *Canvas) {
 	s := a.S
 	w, h := c.W, c.H
 	a.renderWidth, a.renderHeight = w, h
 	if w < 65 || h < 19 {
-		drawMainBorders(c, nil, nil, h-3)
+		DrawMainBorders(c, nil, nil, h-3)
 		c.Text(1, 1, "Resize terminal to at least 65 × 19", CYellow, CDefault)
 		return
 	}
@@ -387,8 +387,8 @@ func (a *App) mainRender(c *Canvas) {
 	interiorW := w - 2
 	left := max(25, min(39, interiorW*27/100))
 	topH := h - 4
-	a.sideY = [4]int{}
-	a.sideH = [4]int{}
+	a.SideY = [4]int{}
+	a.SideH = [4]int{}
 	selLeft := s.Focus >= PaneVault && s.Focus <= PaneChanges
 	if s.LocalMode {
 		selLeft = s.Focus == PaneTypes || s.Focus == PaneFolders
@@ -397,10 +397,10 @@ func (a *App) mainRender(c *Canvas) {
 		name, icon string
 		pane       Pane
 	}{
-		{"Vault", a.icon("layout", "vault"), PaneVault},
-		{"Items", a.icon("layout", "items"), PaneTypes},
-		{"Folders", a.icon("layout", "folders"), PaneFolders},
-		{"Edits", a.icon("layout", "edits"), PaneChanges},
+		{"Vault", a.Icon("layout", "vault"), PaneVault},
+		{"Items", a.Icon("layout", "items"), PaneTypes},
+		{"Folders", a.Icon("layout", "folders"), PaneFolders},
+		{"Edits", a.Icon("layout", "edits"), PaneChanges},
 	}
 	if s.LocalMode {
 		panels = panels[1:3]
@@ -441,10 +441,10 @@ func (a *App) mainRender(c *Canvas) {
 			continue
 		}
 		sideIndex := int(p.pane) - 1
-		a.sideY[sideIndex] = row
-		a.sideH[sideIndex] = ph
-		a.leftWidth = panelX + left
-		a.sidePanel(c, p.name, p.icon, p.pane, panelX, row, left, ph)
+		a.SideY[sideIndex] = row
+		a.SideH[sideIndex] = ph
+		a.LeftWidth = panelX + left
+		a.SidePanel(c, p.name, p.icon, p.pane, panelX, row, left, ph)
 		row += ph
 		if index+1 < len(panels) {
 			sideSeparators = append(sideSeparators, row)
@@ -462,14 +462,14 @@ func (a *App) mainRender(c *Canvas) {
 		separators = append(separators, contentX-1)
 		end = contentX - 1
 	}
-	a.itemX, a.itemW = middleStart, max(0, end-middleStart)
-	a.contentX, a.contentW = contentX, 0
-	a.detailX, a.detailY, a.detailW, a.detailH = 0, 0, 0, 0
-	a.itemsPanel(c, middleStart, panelY, a.itemW, topH)
+	a.ItemX, a.ItemW = middleStart, max(0, end-middleStart)
+	a.ContentX, a.ContentW = contentX, 0
+	a.DetailX, a.DetailY, a.DetailW, a.DetailH = 0, 0, 0, 0
+	a.ItemsPanel(c, middleStart, panelY, a.ItemW, topH)
 	var sections []borderSection
 	if contentX > 0 {
 		contentWidth := w - contentX - 1
-		a.contentW = contentWidth
+		a.ContentW = contentWidth
 		if s.Mode == Edit && !s.LocalMode && !s.DetailMaximized {
 			// Details occupies the bottom of the very same right-hand column.
 			// Opening the editor never changes the width of Items or Content.
@@ -478,27 +478,27 @@ func (a *App) mainRender(c *Canvas) {
 			// Keep the selected field visible when enough rows exist.
 			needed := 4
 			for index := 0; index <= s.FieldIndex && index < len(s.Fields); index++ {
-				needed += fieldRowHeight(s.Fields[index])
+				needed += FieldRowHeight(s.Fields[index])
 			}
 			if needed > contentH && topH-needed-1 >= 5 {
 				contentH = needed
 				detailH = topH - contentH - 1
 			}
-			a.detailX = contentX
-			a.detailY = panelY + contentH + 1
-			a.detailW = contentWidth
-			a.detailH = detailH
-			a.contentPanel(c, contentX, panelY, contentWidth, contentH)
-			a.detailPanel(c, contentX, a.detailY, contentWidth, detailH)
+			a.DetailX = contentX
+			a.DetailY = panelY + contentH + 1
+			a.DetailW = contentWidth
+			a.DetailH = detailH
+			a.ContentPanel(c, contentX, panelY, contentWidth, contentH)
+			a.DetailPanel(c, contentX, a.DetailY, contentWidth, detailH)
 			sections = append(sections, borderSection{
-				x0: contentX - 1, x1: w - 1, y: a.detailY - 1,
+				x0: contentX - 1, x1: w - 1, y: a.DetailY - 1,
 			})
 		} else {
-			a.contentPanel(c, contentX, panelY, contentWidth, topH)
+			a.ContentPanel(c, contentX, panelY, contentWidth, topH)
 		}
 	}
-	a.footer(c, panelX, h-2, interiorW)
-	drawMainBorders(c, separators, sideSeparators, h-3, sections...)
+	a.Footer(c, panelX, h-2, interiorW)
+	DrawMainBorders(c, separators, sideSeparators, h-3, sections...)
 }
 func (a *App) header(c *Canvas, x, y, w int, name, icon string, pane Pane) {
 	if w < 1 {
@@ -506,7 +506,7 @@ func (a *App) header(c *Canvas, x, y, w int, name, icon string, pane Pane) {
 	}
 	c.Fill(x, y, w, 1, ' ', CWhite, CTitle)
 	active := a.S.Focus == pane
-	visibleNumber := panelNumber(a.S, pane)
+	visibleNumber := PanelNumber(a.S, pane)
 	number := fmt.Sprintf("[%d]", visibleNumber)
 	c.Text(x+1, y, number, CWhite, CTitle)
 	if active {
@@ -521,7 +521,7 @@ func (a *App) header(c *Canvas, x, y, w int, name, icon string, pane Pane) {
 		c.Text(nameX, y, icon, CBlue, CTitle)
 		nameX += 2
 	}
-	c.Text(nameX, y, minWidth(name, max(0, x+w-nameX-1)), CWhite, CTitle)
+	c.Text(nameX, y, MinWidth(name, max(0, x+w-nameX-1)), CWhite, CTitle)
 }
 
 // panelRuleColor highlights only the panel currently receiving navigation.
@@ -533,7 +533,7 @@ func panelRuleColor(active bool) int {
 	return CBlue
 }
 
-func (a *App) sidePanel(c *Canvas, name, icon string, pane Pane, x, y, w, h int) {
+func (a *App) SidePanel(c *Canvas, name, icon string, pane Pane, x, y, w, h int) {
 	s := a.S
 	a.header(c, x, y, w, name, icon, pane)
 	if h < 2 {
@@ -553,21 +553,21 @@ func (a *App) sidePanel(c *Canvas, name, icon string, pane Pane, x, y, w, h int)
 	switch pane {
 	case PaneVault:
 		opts = []string{"All vaults", "My vault"}
-		glyphs = []string{a.icon("items", "vault"), a.icon("items", "user")}
+		glyphs = []string{a.Icon("items", "vault"), a.Icon("items", "user")}
 		selected = 1 - s.Filters[0]
 		applied = 1 - s.FilterVault
 	case PaneTypes:
 		opts = []string{"All items", "Favourites", "Login", "Card", "Identity", "Secure note", "SSH key"}
-		glyphs = []string{a.icon("items", "all"), a.icon("items", "favourite"), a.itemIcon(vault.Login), a.itemIcon(vault.Card), a.itemIcon(vault.Identity), a.itemIcon(vault.SecureNote), a.itemIcon(vault.SSHKey)}
+		glyphs = []string{a.Icon("items", "all"), a.Icon("items", "favourite"), a.itemIcon(vault.Login), a.itemIcon(vault.Card), a.itemIcon(vault.Identity), a.itemIcon(vault.SecureNote), a.itemIcon(vault.SSHKey)}
 		selected = s.Filters[1]
 		applied = s.FilterType
 	case PaneFolders:
 		opts = []string{"No Folder"}
-		glyphs = []string{a.icon("items", "no_folder")}
+		glyphs = []string{a.Icon("items", "no_folder")}
 		for _, f := range s.Folders {
 			index := len(opts)
 			opts = append(opts, fmt.Sprint(f["name"]))
-			glyphs = append(glyphs, a.icon("items", "folder"))
+			glyphs = append(glyphs, a.Icon("items", "folder"))
 			if change := s.Stage.Get(vault.Key("folder", fmt.Sprint(f["id"]))); change != nil {
 				folderMarkers[index] = change.Kind
 			}
@@ -577,7 +577,7 @@ func (a *App) sidePanel(c *Canvas, name, icon string, pane Pane, x, y, w, h int)
 			if change.Entity == "folder" && change.Kind == vault.Deleted {
 				index := len(opts)
 				opts = append(opts, change.Name)
-				glyphs = append(glyphs, a.icon("items", "folder"))
+				glyphs = append(glyphs, a.Icon("items", "folder"))
 				folderMarkers[index] = vault.Deleted
 				deletedFolderRows[index] = true
 			}
@@ -595,7 +595,7 @@ func (a *App) sidePanel(c *Canvas, name, icon string, pane Pane, x, y, w, h int)
 				overlongChanges[index] = (&vault.Item{Raw: raw, Cipher: s.CLI.Cipher}).HasOverlongField()
 			}
 			if v.Entity == "folder" {
-				glyphs = append(glyphs, a.icon("items", "folder"))
+				glyphs = append(glyphs, a.Icon("items", "folder"))
 			} else {
 				code := 1
 				for t, label := range vault.TypeNames {
@@ -634,7 +634,7 @@ func (a *App) sidePanel(c *Canvas, name, icon string, pane Pane, x, y, w, h int)
 			bg = CBlack
 			indicator = CCyan // keyboard selection wins over the active marker
 		}
-		c.Fill(x+selectionStripeInset+selectionStripeWidth, yy, w-selectionStripeInset-selectionStripeWidth, 1, ' ', fg, bg)
+		c.Fill(x+SelectionStripeInset+SelectionStripeWidth, yy, w-SelectionStripeInset-SelectionStripeWidth, 1, ' ', fg, bg)
 		if indicator >= 0 {
 			drawSelectionStripe(c, x, yy, 1, indicator, bg)
 		}
@@ -659,7 +659,7 @@ func (a *App) sidePanel(c *Canvas, name, icon string, pane Pane, x, y, w, h int)
 		if pane == PaneChanges && overlongChanges[i] {
 			labelWidth = max(0, labelWidth-2)
 		}
-		label := minWidth(opts[i], labelWidth)
+		label := MinWidth(opts[i], labelWidth)
 		c.Text(labelX, yy, label, fg, bg)
 		if pane == PaneChanges && overlongChanges[i] {
 			c.Text(labelX+utf8.RuneCountInString(label)+1, yy, "!", CRed, bg)
@@ -686,7 +686,7 @@ func (a *App) sidePanel(c *Canvas, name, icon string, pane Pane, x, y, w, h int)
 		}
 	}
 }
-func (a *App) itemsPanel(c *Canvas, x, y, w, h int) {
+func (a *App) ItemsPanel(c *Canvas, x, y, w, h int) {
 	if w < 6 || h < 3 {
 		return
 	}
@@ -723,7 +723,7 @@ func (a *App) itemsPanel(c *Canvas, x, y, w, h int) {
 		if width <= 0 {
 			return
 		}
-		label := minWidth(text, width)
+		label := MinWidth(text, width)
 		c.Text(left+max(0, (width-utf8.RuneCountInString(label))/2), row, label, fg, bg)
 	}
 	if ownerX >= x+11 {
@@ -732,7 +732,7 @@ func (a *App) itemsPanel(c *Canvas, x, y, w, h int) {
 	}
 	c.Line(x, y+1, w, '━', panelRuleColor(s.Focus == PaneItems && s.Mode != Find), CDefault)
 	items := s.Filtered()
-	rows := max(0, (h-4)/itemRowHeight)
+	rows := max(0, (h-4)/ItemRowHeight)
 	scroll := 0
 	if s.ItemIndex >= rows && rows > 0 {
 		scroll = s.ItemIndex - rows + 1
@@ -742,7 +742,7 @@ func (a *App) itemsPanel(c *Canvas, x, y, w, h int) {
 	lastRow := -1
 	for j := scroll; j < len(items) && j-scroll < rows; j++ {
 		it := items[j]
-		ry := y + 2 + itemRowHeight*(j-scroll)
+		ry := y + 2 + ItemRowHeight*(j-scroll)
 		selected := j == s.ItemIndex
 		// Keep the opened-item stripe only while Content (or Detail) is visible.
 		// Focusing a filter hides Content without clearing SelectedID.
@@ -760,7 +760,7 @@ func (a *App) itemsPanel(c *Canvas, x, y, w, h int) {
 			line = CCyan
 		}
 		drawSharedVerticalPadding(c, x, ry, w, previousBG, bg, previousStripe, line)
-		c.Fill(x+selectionStripeInset+selectionStripeWidth, ry+1, w-selectionStripeInset-selectionStripeWidth, 2, ' ', fg, bg)
+		c.Fill(x+SelectionStripeInset+SelectionStripeWidth, ry+1, w-SelectionStripeInset-SelectionStripeWidth, 2, ' ', fg, bg)
 		if line >= 0 {
 			drawBalancedSelectionStripe(c, x, ry+1, 2, line)
 		}
@@ -793,7 +793,7 @@ func (a *App) itemsPanel(c *Canvas, x, y, w, h int) {
 		if favourite {
 			suffixWidth += 2 // space and favourite icon
 		}
-		visibleName := minWidth(name, max(1, nameWidth-suffixWidth))
+		visibleName := MinWidth(name, max(1, nameWidth-suffixWidth))
 		c.TextBold(nameX, nameY, visibleName, fg, bg)
 		suffixX := nameX + utf8.RuneCountInString(visibleName) + 1
 		if overlong {
@@ -822,7 +822,7 @@ func (a *App) itemsPanel(c *Canvas, x, y, w, h int) {
 		} else {
 			preview = it.Subtitle()
 		}
-		c.Text(nameX, subtitleY, minWidth(preview, nameWidth), CSubtitle, bg)
+		c.Text(nameX, subtitleY, MinWidth(preview, nameWidth), CSubtitle, bg)
 		if ownerX >= x+11 {
 			center(it.Owner(), ownerX, ownerWidth, nameY, CWhite, bg)
 			stateText, stateFG := "NA", CWhite
@@ -849,9 +849,9 @@ func (a *App) itemsPanel(c *Canvas, x, y, w, h int) {
 	}
 	// Give the final visible item the same half-cell bottom padding when
 	// there is a free row before the Find separator.
-	if lastRow >= 0 && lastRow+itemRowHeight < y+h-2 {
+	if lastRow >= 0 && lastRow+ItemRowHeight < y+h-2 {
 		drawSharedVerticalPadding(
-			c, x, lastRow+itemRowHeight, w,
+			c, x, lastRow+ItemRowHeight, w,
 			previousBG, CDefault, previousStripe, -1,
 		)
 	}
@@ -867,17 +867,17 @@ func (a *App) itemsPanel(c *Canvas, x, y, w, h int) {
 		hint = s.Search
 	}
 	if s.Mode == Find && s.Search != "" {
-		hint, _ = visibleText(s.Search, s.Caret, w-4)
+		hint, _ = VisibleText(s.Search, s.Caret, w-4)
 	}
-	c.Text(x+2, searchY+1, minWidth(hint, w-4), CMagenta, CFindBG)
+	c.Text(x+2, searchY+1, MinWidth(hint, w-4), CMagenta, CFindBG)
 }
 
-// fieldRowHeight reserves one label row and one row for each website.
-func fieldRowHeight(f vault.Field) int {
+// FieldRowHeight reserves one label row and one row for each website.
+func FieldRowHeight(f vault.Field) int {
 	if f.Websites || f.Folders {
-		return max(contentRowHeight, len(f.Values)+2)
+		return max(ContentRowHeight, len(f.Values)+2)
 	}
-	return contentRowHeight
+	return ContentRowHeight
 }
 
 // contentStartIndex scrolls whole fields to keep the selected field visible.
@@ -887,7 +887,7 @@ func contentStartIndex(fields []vault.Field, selected, available int) int {
 	}
 	used, first := 0, selected
 	for first >= 0 {
-		height := fieldRowHeight(fields[first])
+		height := FieldRowHeight(fields[first])
 		if used+height > available && first < selected {
 			break
 		}
@@ -897,7 +897,7 @@ func contentStartIndex(fields []vault.Field, selected, available int) int {
 	return first + 1
 }
 
-const minuteTimestampLayout = "2006-01-02T15:04"
+const MinuteTimestampLayout = "2006-01-02T15:04"
 
 func itemModifiedTimestamp(s *State, item *vault.Item) (string, int, bool) {
 	if item == nil {
@@ -909,7 +909,7 @@ func itemModifiedTimestamp(s *State, item *vault.Item) (string, int, bool) {
 		if change.Kind == vault.New {
 			color = CGreen
 		}
-		return change.ChangedAt.Format(minuteTimestampLayout), color, false
+		return change.ChangedAt.Format(MinuteTimestampLayout), color, false
 	}
 	raw, _ := item.Raw["revisionDate"].(string)
 	if raw == "" {
@@ -917,26 +917,26 @@ func itemModifiedTimestamp(s *State, item *vault.Item) (string, int, bool) {
 	}
 	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
 		if parsed, err := time.Parse(layout, raw); err == nil {
-			return parsed.Format(minuteTimestampLayout), CWhite, true
+			return parsed.Format(MinuteTimestampLayout), CWhite, true
 		}
 	}
-	if len(raw) >= len(minuteTimestampLayout) {
-		raw = raw[:len(minuteTimestampLayout)]
+	if len(raw) >= len(MinuteTimestampLayout) {
+		raw = raw[:len(MinuteTimestampLayout)]
 	}
 	return raw, CWhite, true
 }
 
-func (a *App) contentPanel(c *Canvas, x, y, w, h int) {
+func (a *App) ContentPanel(c *Canvas, x, y, w, h int) {
 	if w < 5 {
 		return
 	}
 	s := a.S
 	const title = "Last modified:"
-	a.header(c, x, y, w, title, a.icon("contents", "last_modified"), PaneContent)
+	a.header(c, x, y, w, title, a.Icon("contents", "last_modified"), PaneContent)
 	item := s.SelectedItem()
 	if timestamp, color, dim := itemModifiedTimestamp(s, item); timestamp != "" {
 		timestampX := x + 8 + utf8.RuneCountInString(title)
-		text := minWidth(timestamp, max(0, x+w-timestampX))
+		text := MinWidth(timestamp, max(0, x+w-timestampX))
 		if dim {
 			c.TextDim(timestampX, y, text, color, CTitle)
 		} else {
@@ -959,18 +959,18 @@ func (a *App) contentPanel(c *Canvas, x, y, w, h int) {
 	c.Line(x, y+1, w, '━', panelRuleColor(s.Focus == PaneContent), CDefault)
 	available := max(1, h-2)
 	offset := contentStartIndex(s.Fields, s.FieldIndex, available)
-	a.contentScroll = offset
+	a.ContentScroll = offset
 	previousBG, previousStripe := CDefault, -1
 	lastRow, lastHeight := -1, 0
 	used := 0
 	for idx := offset; idx < len(s.Fields); idx++ {
 		f := s.Fields[idx]
-		rowHeight := fieldRowHeight(f)
+		rowHeight := FieldRowHeight(f)
 		yy := y + 2 + used
 		if rowHeight > available && idx == offset {
 			rowHeight = available // Show as many URIs as will fit in the panel.
 		}
-		if used+rowHeight > available || rowHeight < contentRowHeight {
+		if used+rowHeight > available || rowHeight < ContentRowHeight {
 			break
 		}
 		used += rowHeight
@@ -978,8 +978,8 @@ func (a *App) contentPanel(c *Canvas, x, y, w, h int) {
 		if idx == s.FieldIndex {
 			bg = CBlack
 		}
-		c.Fill(x+selectionStripeInset+selectionStripeWidth, yy+1,
-			w-selectionStripeInset-selectionStripeWidth, rowHeight-1, ' ', CWhite, bg)
+		c.Fill(x+SelectionStripeInset+SelectionStripeWidth, yy+1,
+			w-SelectionStripeInset-SelectionStripeWidth, rowHeight-1, ' ', CWhite, bg)
 		color := CDefault
 		if idx == s.FieldIndex {
 			if s.Mode == Edit {
@@ -997,7 +997,7 @@ func (a *App) contentPanel(c *Canvas, x, y, w, h int) {
 		lastRow, lastHeight = yy, rowHeight
 		labelY, valueY := yy+1, yy+2
 		nameWidth := max(0, w-18)
-		label := minWidth(f.Name, nameWidth)
+		label := MinWidth(f.Name, nameWidth)
 		c.TextBold(x+3, labelY, label, CWhite, bg)
 		markerX := x + 4 + utf8.RuneCountInString(label)
 		if f.ExceedsUTF8Limit(s.CLI.Cipher) && markerX < x+w-9 {
@@ -1009,12 +1009,12 @@ func (a *App) contentPanel(c *Canvas, x, y, w, h int) {
 				if k >= rowHeight-2 {
 					break
 				}
-				c.TextDim(x+3, valueY+k, minWidth(website, max(0, w-5)),
+				c.TextDim(x+3, valueY+k, MinWidth(website, max(0, w-5)),
 					CWhite, bg)
 			}
 			if len(f.Values) > rowHeight-2 {
 				more := fmt.Sprintf("(+%d more in picker)", len(f.Values)-(rowHeight-2))
-				c.Text(x+3, valueY+rowHeight-3, minWidth(more, max(0, w-5)),
+				c.Text(x+3, valueY+rowHeight-3, MinWidth(more, max(0, w-5)),
 					CSubtitle, bg)
 			}
 		} else {
@@ -1032,7 +1032,7 @@ func (a *App) contentPanel(c *Canvas, x, y, w, h int) {
 				}
 				c.Text(x+3, valueY, label, fg, bg)
 			} else {
-				c.TextDim(x+3, valueY, minWidth(strings.ReplaceAll(v, "\n", " ↵ "), max(0, w-5)), CWhite, bg)
+				c.TextDim(x+3, valueY, MinWidth(strings.ReplaceAll(v, "\n", " ↵ "), max(0, w-5)), CWhite, bg)
 			}
 		}
 		if k := s.FieldStatus(f); k != "" {
@@ -1052,9 +1052,9 @@ func (a *App) contentPanel(c *Canvas, x, y, w, h int) {
 	}
 }
 
-// inputLengthCounter formats the editor's byte-based guidance and reports the
+// InputLengthCounter formats the editor's byte-based guidance and reports the
 // appropriate themed color. A zero encrypted limit identifies a non-text editor.
-func inputLengthCounter(value string, encryptedLimit int) (string, int, bool) {
+func InputLengthCounter(value string, encryptedLimit int) (string, int, bool) {
 	maximum := vault.PlaintextByteLimit(encryptedLimit)
 	if maximum == 0 {
 		return "", CDefault, false
@@ -1071,10 +1071,10 @@ func (a *App) detailAllowsNewlines() bool {
 	return f != nil && (strings.EqualFold(f.Name, "notes") || f.Custom && f.FieldType == 0)
 }
 
-// detailPopupRender draws the active editor as a centered presentation of the
+// DetailPopupRender draws the active editor as a centered presentation of the
 // same State buffer. It intentionally does not use State.Popup, which would
 // disable the normal detail keymap and text entry.
-func (a *App) detailPopupRender(c *Canvas) {
+func (a *App) DetailPopupRender(c *Canvas) {
 	outerW := min(max(24, c.W*60/100), max(3, c.W-4))
 	outerH := 7 // Outline plus title, rule, centered text and bottom padding.
 	if a.detailAllowsNewlines() {
@@ -1083,13 +1083,12 @@ func (a *App) detailPopupRender(c *Canvas) {
 	outerX := max(0, (c.W-outerW)/2)
 	outerY := max(1, (c.H-outerH)/2)
 	drawDialogBorder(c, outerX, outerY, outerW, outerH)
-	a.detailX, a.detailY = outerX+1, outerY+1
-	a.detailW, a.detailH = outerW-2, outerH-2
-	a.detailPanel(c, a.detailX, a.detailY, a.detailW, a.detailH)
+	a.DetailX, a.DetailY = outerX+1, outerY+1
+	a.DetailW, a.DetailH = outerW-2, outerH-2
+	a.DetailPanel(c, a.DetailX, a.DetailY, a.DetailW, a.DetailH)
 }
 
-
-func (a *App) detailPanel(c *Canvas, x, y, w, h int) {
+func (a *App) DetailPanel(c *Canvas, x, y, w, h int) {
 	s := a.S
 	if s.Mode != Edit {
 		return
@@ -1106,16 +1105,16 @@ func (a *App) detailPanel(c *Canvas, x, y, w, h int) {
 			name = f.Name
 		}
 	}
-	counter, counterColor, showCounter := inputLengthCounter(s.Input, s.InputEncryptedLimit)
+	counter, counterColor, showCounter := InputLengthCounter(s.Input, s.InputEncryptedLimit)
 	counterWidth := utf8.RuneCountInString(counter)
 	if showCounter && w >= counterWidth+14 {
 		// Reserve the title-bar's right edge for the counter rather than drawing
 		// over a long field name.
-		name = minWidth(name, max(0, w-counterWidth-8))
+		name = MinWidth(name, max(0, w-counterWidth-8))
 	} else {
 		showCounter = false
 	}
-	a.header(c, x, y, w, name, a.icon("contents", "edit"), PaneDetail)
+	a.header(c, x, y, w, name, a.Icon("contents", "edit"), PaneDetail)
 	if showCounter {
 		c.Text(x+w-counterWidth-1, y, counter, counterColor, CTitle)
 	}
@@ -1125,9 +1124,9 @@ func (a *App) detailPanel(c *Canvas, x, y, w, h int) {
 	if s.InputSecret && !s.AuthVisible {
 		value = strings.Repeat("•", utf8.RuneCountInString(s.Input))
 	}
-	lines, cursorLine, _ := detailDisplayLines(value, s.Caret, w-4, s.InputWrap)
+	lines, cursorLine, _ := DetailDisplayLines(value, s.Caret, w-4, s.InputWrap)
 	offsets := detailDisplayOffsets(value, s.Caret, w-4, s.InputWrap)
-	selectedStart, selectedEnd, selecting := s.selection()
+	selectedStart, selectedEnd, selecting := s.Selection()
 	startLine := max(0, cursorLine-(h-4))
 	for i := startLine; i < len(lines) && y+3+i-startLine < y+h; i++ {
 		for column, char := range []rune(lines[i]) {
@@ -1188,21 +1187,21 @@ func PaginateHints(hints []string, maxWidth int) [][]string {
 	}
 	return pages
 }
-func (a *App) footer(c *Canvas, x, y, w int) {
+func (a *App) Footer(c *Canvas, x, y, w int) {
 	s := a.S
 	limit := max(18, 3*w/4)
 	if !a.textEntryActive() && !s.KeyFeedbackExpires.IsZero() &&
 		time.Now().Before(s.KeyFeedbackExpires) {
-		c.Text(x, y, minWidth(s.KeyFeedback, limit), CHintKey, CDefault)
+		c.Text(x, y, MinWidth(s.KeyFeedback, limit), CHintKey, CDefault)
 		pos := utf8.RuneCountInString(s.KeyFeedback) + 1
 		color := CHintAction
 		if s.KeyFeedbackAction == "unbound" {
 			color = CRed
 		}
-		c.Text(x+pos, y, minWidth(s.KeyFeedbackAction, max(0, limit-pos)),
+		c.Text(x+pos, y, MinWidth(s.KeyFeedbackAction, max(0, limit-pos)),
 			color, CDefault)
 	} else {
-		pages := PaginateHints(a.hints(), limit)
+		pages := PaginateHints(a.Hints(), limit)
 		page := append([]string(nil), pages[s.HintPage%len(pages)]...)
 		if a.textEntryActive() {
 			for i, hint := range page {
@@ -1238,7 +1237,7 @@ func (a *App) footer(c *Canvas, x, y, w int) {
 	}
 	if connectionLost {
 		right = "Server connexion lost"
-		if icon := a.icon("layout", "connection"); icon != "" {
+		if icon := a.Icon("layout", "connection"); icon != "" {
 			right = icon + " " + right
 		}
 	} else if s.Busy || s.BackupBusy {
@@ -1250,27 +1249,27 @@ func (a *App) footer(c *Canvas, x, y, w int) {
 	rx := x + max(limit+1, w-utf8.RuneCountInString(right)-1)
 	available := max(0, x+w-rx)
 	if connectionLost {
-		c.Text(rx, y, minWidth(right, available), CRed, CDefault)
+		c.Text(rx, y, MinWidth(right, available), CRed, CDefault)
 	} else if s.Busy || s.BackupBusy {
 		color := CGreen
 		if s.BackupBusy && !s.Busy {
 			color = CBlue
 		}
-		c.Text(rx, y, minWidth(right, available), color, CDefault)
+		c.Text(rx, y, MinWidth(right, available), color, CDefault)
 	} else if s.Notice != "" && time.Now().Before(s.NoticeUntil) {
-		c.Text(rx, y, minWidth(right, available), s.NoticeColor, CDefault)
+		c.Text(rx, y, MinWidth(right, available), s.NoticeColor, CDefault)
 	} else if s.LocalMode {
 		c.Text(rx, y, "•", CRed, CDefault)
 		c.Text(rx+2, y, "Local", CWhite, CDefault)
 	} else {
 		c.Text(rx, y, "•", CGreen, CDefault)
 		c.Text(rx+2, y, "Bitwarden CLI ", CWhite, CDefault)
-		c.Text(rx+16, y, minWidth(s.Version, max(0, available-16)), CYellow, CDefault)
+		c.Text(rx+16, y, MinWidth(s.Version, max(0, available-16)), CYellow, CDefault)
 	}
 }
 
-// panelNumber maps the local read-only workspace to contiguous shortcuts.
-func panelNumber(s *State, pane Pane) int {
+// PanelNumber maps the local read-only workspace to contiguous shortcuts.
+func PanelNumber(s *State, pane Pane) int {
 	if !s.LocalMode {
 		return int(pane)
 	}
@@ -1287,8 +1286,8 @@ func panelNumber(s *State, pane Pane) int {
 	return 0
 }
 
-// paneForNumber converts a displayed panel number to its internal identifier.
-func paneForNumber(s *State, number int) Pane {
+// PaneForNumber converts a displayed panel number to its internal identifier.
+func PaneForNumber(s *State, number int) Pane {
 	if !s.LocalMode {
 		return Pane(number)
 	}
@@ -1305,9 +1304,9 @@ func paneForNumber(s *State, number int) Pane {
 	return 0
 }
 
-// panelNavigationHints only advertises configured shortcuts for rendered panels.
+// PanelNavigationHints only advertises configured shortcuts for rendered panels.
 // It includes the focused panel key separately as a back-navigation shortcut.
-func panelNavigationHints(s *State) []string {
+func PanelNavigationHints(s *State) []string {
 	if s.Mode == Edit && s.Focus == PaneDetail {
 		return nil
 	}
@@ -1350,10 +1349,10 @@ func panelNavigationHints(s *State) []string {
 	return out
 }
 
-// baseHints contains semantic actions only. Never place a literal key here:
+// BaseHints contains semantic actions only. Never place a literal key here:
 // defaults must be added to config.DefaultKeybinds so keybinds.jsonc is created
 // and completed with the same values, then rendered via Config.Keys.
-func (a *App) baseHints() []string {
+func (a *App) BaseHints() []string {
 	s := a.S
 	if s.Popup != nil {
 		if s.Popup.Blocking {
@@ -1418,7 +1417,7 @@ func (a *App) baseHints() []string {
 	}
 	out := a.renderHints(specs)
 	if s.Mode == Browse {
-		out = append(out, panelNavigationHints(s)...)
+		out = append(out, PanelNavigationHints(s)...)
 	}
 
 	specs = nil
@@ -1427,39 +1426,60 @@ func (a *App) baseHints() []string {
 		specs = []hintSpec{hint("search", "apply", "apply"), hint("search", "leave", "back")}
 	case s.Mode == Edit:
 		wrapLabel, maximizeLabel := "wrap", "expand"
-		if s.InputWrap { wrapLabel = "unwrap" }
-		if s.DetailMaximized { maximizeLabel = "enclose" }
+		if s.InputWrap {
+			wrapLabel = "unwrap"
+		}
+		if s.DetailMaximized {
+			maximizeLabel = "enclose"
+		}
 		specs = []hintSpec{hint("detail", "save", "apply"), hint("detail", "back", "cancel"), hint("detail", "maximize", maximizeLabel), hint("detail", "wrap", wrapLabel), hint("detail", "newline", "newline"), hint("detail", "undo", "undo"), hint("detail", "redo", "redo"), hint("detail", "cut", "cut"), hint("detail", "copy", "copy"), hint("detail", "paste", "paste")}
-		if s.InputSecret { specs = append(specs, hint("detail", "reveal", "reveal")) }
+		if s.InputSecret {
+			specs = append(specs, hint("detail", "reveal", "reveal"))
+		}
 	case s.Focus == PaneChanges:
 		specs = append(specs, combinedHint("edits", "move", "previous", "next"))
-		if s.ServerConnected && !s.ImportedChangeAt(s.ChangeIndex) { specs = append(specs, hint("edits", "save", "push")) }
-		if !s.ImportedChangeAt(s.ChangeIndex) { specs = append(specs, hint("edits", "discard", "discard")) }
+		if s.ServerConnected && !s.ImportedChangeAt(s.ChangeIndex) {
+			specs = append(specs, hint("edits", "save", "push"))
+		}
+		if !s.ImportedChangeAt(s.ChangeIndex) {
+			specs = append(specs, hint("edits", "discard", "discard"))
+		}
 	case s.Focus == PaneContent:
 		specs = append(specs, combinedHint("content", "move", "previous", "next"))
 		item, field := s.SelectedItem(), s.CurrentField()
 		if !s.LocalMode && item != nil && item.CanEdit() {
 			specs = append(specs, hint("content", "favorite", "favourite"))
 			if field != nil && field.Editable {
-				action := "edit"; verb := "edit"
-				if isCheckboxField(field) { action, verb = "switch", "switch" }
+				action := "edit"
+				verb := "edit"
+				if isCheckboxField(field) {
+					action, verb = "switch", "switch"
+				}
 				specs = append(specs, hint("content", action, verb))
 			}
 			specs = append(specs, hint("content", "new_field", "new"))
-			if field != nil && field.Custom && field.Editable { specs = append(specs, hint("content", "delete_field", "delete")) }
+			if field != nil && field.Custom && field.Editable {
+				specs = append(specs, hint("content", "delete_field", "delete"))
+			}
 		}
 		if field != nil && !field.Restricted {
 			specs = append(specs, hint("content", "copy", "copy"))
-			if field.Hidden { specs = append(specs, hint("content", "reveal", "reveal")) }
+			if field.Hidden {
+				specs = append(specs, hint("content", "reveal", "reveal"))
+			}
 		}
 		specs = append(specs, hint("content", "back", "back"))
 	case s.Focus == PaneFolders:
 		verb := "select"
-		if s.Filters[2] >= 0 && s.Filters[2] == s.FilterFolder { verb = "unselect" }
+		if s.Filters[2] >= 0 && s.Filters[2] == s.FilterFolder {
+			verb = "unselect"
+		}
 		specs = append(specs, combinedHint("folders", "move", "previous", "next"), hint("folders", "select", verb))
 		if !s.LocalMode {
 			specs = append(specs, hint("folders", "new", "new"))
-			if s.Filters[2] > 0 && s.Filters[2] <= len(s.Folders) { specs = append(specs, hint("folders", "delete", "delete")) }
+			if s.Filters[2] > 0 && s.Filters[2] <= len(s.Folders) {
+				specs = append(specs, hint("folders", "delete", "delete"))
+			}
 		}
 	case s.Focus >= PaneVault && s.Focus <= PaneTypes:
 		specs = []hintSpec{combinedHint("filters", "move", "previous", "next"), hint("filters", "select", "select")}
@@ -1467,7 +1487,9 @@ func (a *App) baseHints() []string {
 		specs = []hintSpec{combinedHint("items", "move", "previous", "next"), hint("items", "open", "open"), hint("items", "search", "find")}
 		if !s.LocalMode {
 			specs = append(specs, hint("items", "new", "new"))
-			if current := s.CurrentItem(); current != nil && current.CanEdit() { specs = append(specs, hint("items", "delete", "delete")) }
+			if current := s.CurrentItem(); current != nil && current.CanEdit() {
+				specs = append(specs, hint("items", "delete", "delete"))
+			}
 		}
 	}
 	return append(out, a.renderHints(specs)...)

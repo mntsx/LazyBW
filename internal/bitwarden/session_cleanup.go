@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-const abandonedSessionAge = 24 * time.Hour
+const AbandonedSessionAge = 24 * time.Hour
 
 // cleanupAbandonedSessions removes old session directories only after obtaining
 // their advisory lock. A running LazyBW process retains that lock for its full
@@ -21,15 +21,15 @@ func cleanupAbandonedSessions(base string, now time.Time) {
 			continue
 		}
 		info, err := entry.Info()
-		if err != nil || now.Sub(info.ModTime()) < abandonedSessionAge {
+		if err != nil || now.Sub(info.ModTime()) < AbandonedSessionAge {
 			continue
 		}
 		dir := filepath.Join(base, entry.Name())
-		lock, err := lockSession(dir, true)
+		lock, err := LockSession(dir, true)
 		if err != nil {
 			continue
 		}
 		_ = os.RemoveAll(dir)
-		releaseSessionLock(lock)
+		ReleaseSessionLock(lock)
 	}
 }

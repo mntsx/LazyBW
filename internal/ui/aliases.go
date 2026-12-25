@@ -92,10 +92,10 @@ func localFocusSlotAction(action string) string {
 	}
 }
 
-func (a *App) dispatchConfiguredKey(name string) (bool, error) {
+func (a *App) DispatchConfiguredKey(name string) (bool, error) {
 	name = normalizedBindingKey(name)
 	for _, binding := range a.configuredBindings()[name] {
-		if !a.aliasAvailable(binding.section, binding.action) {
+		if !a.AliasAvailable(binding.section, binding.action) {
 			continue
 		}
 		before := a.feedbackState()
@@ -104,26 +104,26 @@ func (a *App) dispatchConfiguredKey(name string) (bool, error) {
 		// from Config.Keys / DefaultKeybinds.
 		isTerminalEnter := name == terminalEnterLabel
 		deferredSubmit := isTerminalEnter && configuredSubmitAction(binding.action) &&
-			a.keyboardSubmitTarget() != submitFlashNone && a.gui != nil
+			a.KeyboardSubmitTarget() != SubmitFlashNone && a.Gui != nil
 		var err error
 		if isTerminalEnter && configuredSubmitAction(binding.action) {
 			err = a.keyboardEnter()
 		} else {
 			err = binding.fn()
 		}
-		if a.exitRequested.Load() {
-			return true, a.quitResult(err)
+		if a.ExitRequested.Load() {
+			return true, a.QuitResult(err)
 		}
-		action := aliasActionName(binding.section, binding.action)
+		action := AliasActionName(binding.section, binding.action)
 		if action == "next page" {
 			a.S.KeyFeedbackExpires = time.Time{}
-			a.feedbackActive.Store(false)
+			a.FeedbackActive.Store(false)
 			return true, err
 		}
 		if err != nil || !deferredSubmit && feedbackRequiresChange(action) && a.feedbackState() == before {
 			action = "unbound"
 		}
-		a.reportKey(hintLabel(name), action)
+		a.ReportKey(hintLabel(name), action)
 		return true, err
 	}
 	return false, nil
@@ -152,9 +152,9 @@ func (a *App) bindAliases(g *gocui.Gui) error {
 		label := name
 		if err := g.SetKeybinding("", key, gocui.ModNone,
 			func(_ *gocui.Gui, _ *gocui.View) error {
-				handled, err := a.dispatchConfiguredKey(label)
+				handled, err := a.DispatchConfiguredKey(label)
 				if !handled && !a.textEntryActive() {
-					a.reportKey(hintLabel(label), "unbound")
+					a.ReportKey(hintLabel(label), "unbound")
 				}
 				return err
 			}); err != nil {
@@ -164,9 +164,9 @@ func (a *App) bindAliases(g *gocui.Gui) error {
 	return nil
 }
 
-// aliasAvailable checks the selected panel and the current item/field before
+// AliasAvailable checks the selected panel and the current item/field before
 // describing a configured shortcut as an available action.
-func (a *App) aliasAvailable(section, action string) bool {
+func (a *App) AliasAvailable(section, action string) bool {
 	s := a.S
 	if s.Busy {
 		return false
@@ -312,17 +312,17 @@ func (a *App) configuredShortcut(section, action string) func() error {
 		if action == "previous" {
 			delta = -1
 		}
-		return func() error { return a.arrow(delta, 0) }
+		return func() error { return a.Arrow(delta, 0) }
 	case "button_left":
-		return func() error { return a.arrow(0, -1) }
+		return func() error { return a.Arrow(0, -1) }
 	case "button_right":
-		return func() error { return a.arrow(0, 1) }
+		return func() error { return a.Arrow(0, 1) }
 	case "submit", "confirm", "select", "apply", "open", "save":
-		return a.enter
+		return a.Enter
 	case "cancel", "leave", "back", "return_to_items":
-		return a.escape
+		return a.Escape
 	case "quit":
-		return func() error { a.requestQuit(); return nil }
+		return func() error { a.RequestQuit(); return nil }
 	case "server":
 		return func() error { a.openServerPicker(); return nil }
 	case "backend":
@@ -330,9 +330,9 @@ func (a *App) configuredShortcut(section, action string) func() error {
 	case "sync":
 		return func() error { a.checkRemote(); return nil }
 	case "push_all":
-		return func() error { a.confirmStage(true, true); return nil }
+		return func() error { a.ConfirmStage(true, true); return nil }
 	case "discard_all":
-		return func() error { a.confirmStage(false, true); return nil }
+		return func() error { a.ConfirmStage(false, true); return nil }
 	case "reveal_secret", "reveal_password":
 		return func() error { a.S.AuthVisible = !a.S.AuthVisible; return nil }
 	case "hint_next_page":
@@ -361,7 +361,7 @@ func (a *App) configuredShortcut(section, action string) func() error {
 	case "delete", "delete_field":
 		return a.deleteWorkspaceItem
 	case "discard":
-		return func() error { a.confirmStage(false, false); return nil }
+		return func() error { a.ConfirmStage(false, false); return nil }
 	case "cut":
 		if section == "detail" {
 			return a.cutEditorSelection
@@ -374,7 +374,7 @@ func (a *App) configuredShortcut(section, action string) func() error {
 		return a.copyCurrentField
 	case "reveal":
 		if section == "detail" {
-			return a.toggleAuthVisibility
+			return a.ToggleAuthVisibility
 		}
 		return a.revealCurrentField
 	case "edit", "open_detail":
@@ -401,28 +401,28 @@ func (a *App) configuredShortcut(section, action string) func() error {
 			return nil
 		}
 	case "cursor_up":
-		return func() error { return a.arrow(-1, 0) }
+		return func() error { return a.Arrow(-1, 0) }
 	case "cursor_down":
-		return func() error { return a.arrow(1, 0) }
+		return func() error { return a.Arrow(1, 0) }
 	case "cursor_left":
-		return func() error { return a.arrow(0, -1) }
+		return func() error { return a.Arrow(0, -1) }
 	case "cursor_right":
-		return func() error { return a.arrow(0, 1) }
+		return func() error { return a.Arrow(0, 1) }
 	case "cursor_start":
 		return func() error { a.S.moveCaret(0, false); return nil }
 	case "cursor_end":
 		return func() error {
 			if section == "text_input" && (a.S.Screen != Workspace || a.S.Mode == DialogReprompt) {
-				a.S.Caret = utf8.RuneCountInString(a.authValue())
+				a.S.Caret = utf8.RuneCountInString(a.AuthValue())
 			} else {
 				a.S.moveCaret(utf8.RuneCountInString(a.S.Input), false)
 			}
 			return nil
 		}
 	case "delete_backward":
-		return a.backspace
+		return a.Backspace
 	case "delete_forward":
-		return a.deleteForward
+		return a.DeleteForward
 	case "word_previous", "word_next", "delete_word_previous", "delete_word_next":
 		return func() error {
 			direction := 1
@@ -431,7 +431,7 @@ func (a *App) configuredShortcut(section, action string) func() error {
 			}
 			remove := action == "delete_word_previous" || action == "delete_word_next"
 			if section == "text_input" {
-				return a.wordEdit(direction, remove)
+				return a.WordEdit(direction, remove)
 			}
 			if remove {
 				a.S.DeleteWord(direction)
@@ -516,7 +516,7 @@ func (a *App) focusConfiguredPane(pane Pane) error {
 		if item := s.SelectedItem(); item != nil &&
 			(item.Raw["reprompt"] == 1 || item.Raw["reprompt"] == float64(1)) &&
 			s.RepromptApprovedID != item.ID() {
-			a.startReprompt(item.ID())
+			a.StartReprompt(item.ID())
 			return nil
 		}
 	}
@@ -566,8 +566,8 @@ func parseKey(s string) (interface{}, bool) {
 // Defaults documents the actions read from the existing JSONC keymap.
 var Defaults = config.DefaultKeybinds
 
-// aliasActionName renders every configured action in footer terminology.
-func aliasActionName(section, action string) string {
+// AliasActionName renders every configured action in footer terminology.
+func AliasActionName(section, action string) string {
 	if strings.HasPrefix(action, "focus_") {
 		return "panels"
 	}

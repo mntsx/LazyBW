@@ -11,14 +11,14 @@ import (
 )
 
 const (
-	connectionLossCheckInterval     = 5 * time.Second
-	connectionRecoveryCheckInterval = 2500 * time.Millisecond
-	connectionLossThreshold         = 5 * time.Second
+	ConnectionLossCheckInterval     = 5 * time.Second
+	ConnectionRecoveryCheckInterval = 2500 * time.Millisecond
+	ConnectionLossThreshold         = 5 * time.Second
 )
 
 // monitorConnection periodically probes the active region without invoking bw.
 func (a *App) monitorConnection(ctx context.Context) {
-	ticker := time.NewTicker(connectionRecoveryCheckInterval)
+	ticker := time.NewTicker(ConnectionRecoveryCheckInterval)
 	var nextLossCheck time.Time
 	defer ticker.Stop()
 	for {
@@ -26,12 +26,12 @@ func (a *App) monitorConnection(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if a.gui == nil {
+			if a.Gui == nil {
 				continue
 			}
-			a.gui.Update(func(*gocui.Gui) error {
+			a.Gui.Update(func(*gocui.Gui) error {
 				s := a.S
-				if (s.Screen != Workspace && s.Screen != AuthClient && s.Screen != AuthMaster) || s.LocalMode || a.exitRequested.Load() ||
+				if (s.Screen != Workspace && s.Screen != AuthClient && s.Screen != AuthMaster) || s.LocalMode || a.ExitRequested.Load() ||
 					!a.networkChecking.CompareAndSwap(false, true) {
 					return nil
 				}
@@ -40,7 +40,7 @@ func (a *App) monitorConnection(ctx context.Context) {
 					return nil
 				}
 				if s.ServerConnected {
-					nextLossCheck = time.Now().Add(connectionLossCheckInterval)
+					nextLossCheck = time.Now().Add(ConnectionLossCheckInterval)
 				}
 				region := s.Server
 				url := s.Config.Network.USPingURL
@@ -65,10 +65,10 @@ func (a *App) monitorServe(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if a.gui == nil {
+			if a.Gui == nil {
 				continue
 			}
-			a.gui.Update(func(*gocui.Gui) error {
+			a.Gui.Update(func(*gocui.Gui) error {
 				s := a.S
 				if s.Screen != Workspace || s.LocalMode || s.BackendFatal || s.CLI.BackendMode() != bitwarden.BackendBWServe ||
 					s.CLI.ServeRunning() || !a.serveRecoveryActive.CompareAndSwap(false, true) {
@@ -90,11 +90,11 @@ func (a *App) recoverServe(ctx context.Context) {
 		attempt, cancel := context.WithTimeout(ctx, 55*time.Second)
 		err := a.S.CLI.RecoverServe(attempt)
 		cancel()
-		if ctx.Err() != nil || a.gui == nil {
+		if ctx.Err() != nil || a.Gui == nil {
 			return
 		}
 		if err == nil {
-			a.gui.Update(func(*gocui.Gui) error {
+			a.Gui.Update(func(*gocui.Gui) error {
 				if a.S.Screen == Workspace {
 					a.S.BackendRecovering = false
 					a.S.ServerConnected = true
@@ -106,7 +106,7 @@ func (a *App) recoverServe(ctx context.Context) {
 		}
 		var cliErr *bitwarden.CLIError
 		if errors.As(err, &cliErr) && cliErr.Category == "authentication" {
-			a.gui.Update(func(*gocui.Gui) error {
+			a.Gui.Update(func(*gocui.Gui) error {
 				// A conclusively invalid token cannot be repaired without retaining
 				// the master password. Stop retries and preserve the existing fatal
 				// shutdown behavior instead of issuing another vault operation.
@@ -136,23 +136,23 @@ func (a *App) probeConnection(ctx context.Context, region, url string) {
 	}
 	checkedAt := time.Now()
 	available := check(probeCtx, url)
-	if ctx.Err() != nil || a.gui == nil {
+	if ctx.Err() != nil || a.Gui == nil {
 		return
 	}
-	a.gui.Update(func(*gocui.Gui) error {
-		a.applyConnectionResultAt(region, available, checkedAt)
+	a.Gui.Update(func(*gocui.Gui) error {
+		a.ApplyConnectionResultAt(region, available, checkedAt)
 		return nil
 	})
 }
 
-// applyConnectionResult applies one observed probe to the current region.
-func (a *App) applyConnectionResult(region string, available bool) {
-	a.applyConnectionResultAt(region, available, time.Now())
+// ApplyConnectionResult applies one observed probe to the current region.
+func (a *App) ApplyConnectionResult(region string, available bool) {
+	a.ApplyConnectionResultAt(region, available, time.Now())
 }
 
-// applyConnectionResultAt only reports an outage after 5 seconds of
+// ApplyConnectionResultAt only reports an outage after 5 seconds of
 // consecutive failed observations. A success restores availability immediately.
-func (a *App) applyConnectionResultAt(region string, available bool, checkedAt time.Time) {
+func (a *App) ApplyConnectionResultAt(region string, available bool, checkedAt time.Time) {
 	s := a.S
 	if (s.Screen != Workspace && s.Screen != AuthClient && s.Screen != AuthMaster) || s.LocalMode || s.Server != region || s.BackendRecovering {
 		return
@@ -171,7 +171,7 @@ func (a *App) applyConnectionResultAt(region string, available bool, checkedAt t
 		a.connectionFailureRegion = region
 		return
 	}
-	if checkedAt.Sub(a.connectionFailureSince) >= connectionLossThreshold {
+	if checkedAt.Sub(a.connectionFailureSince) >= ConnectionLossThreshold {
 		wasConnected := s.ServerConnected
 		s.ServerConnected = false
 		if s.Screen == AuthClient || s.Screen == AuthMaster {

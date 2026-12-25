@@ -48,7 +48,7 @@ type BWServeBackend struct {
 	stopping  bool
 }
 
-func secureServeDirectory() (string, error) {
+func SecureServeDirectory() (string, error) {
 	base := strings.TrimSpace(os.Getenv("XDG_RUNTIME_DIR"))
 	info, err := os.Stat(base)
 	// XDG_RUNTIME_DIR is usable only when it is a private directory. A private
@@ -100,7 +100,7 @@ func (b *BWServeBackend) Start(ctx context.Context, profile, session string) err
 	if err := b.Stop(context.Background()); err != nil {
 		return err
 	}
-	dir, err := secureServeDirectory()
+	dir, err := SecureServeDirectory()
 	if err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func (b *BWServeBackend) Start(ctx context.Context, profile, session string) err
 		binary = "bw"
 	}
 	cmd := exec.Command(binary, "serve", "--hostname", "unix://"+socket, "--port", "8087")
-	cmd.Env = overriddenEnvironment(os.Environ(), []string{
+	cmd.Env = OverriddenEnvironment(os.Environ(), []string{
 		"BITWARDENCLI_APPDATA_DIR=" + profile,
 		"BW_SESSION=" + session,
 		"BW_NOINTERACTION=true",
@@ -301,13 +301,13 @@ func (b *BWServeBackend) call(ctx context.Context, args []string, body any) ([]b
 	if err != nil {
 		return nil, err
 	}
-	return normalizeServeResponse(args, response)
+	return NormalizeServeResponse(args, response)
 }
 
-// normalizeServeResponse adapts bw serve's typed HTTP response data to the
+// NormalizeServeResponse adapts bw serve's typed HTTP response data to the
 // JSON values returned by traditional CLI commands. In particular, list data
 // is wrapped as {"object":"list","data":[...]}, unlike `bw list` output.
-func normalizeServeResponse(args []string, payload []byte) ([]byte, error) {
+func NormalizeServeResponse(args []string, payload []byte) ([]byte, error) {
 	if len(args) == 0 || args[0] != "list" {
 		return payload, nil
 	}
@@ -357,7 +357,7 @@ func parseServeVersion(value string) ([3]int, bool) {
 	return result, true
 }
 
-func serveVersionSupported(value string) bool {
+func ServeVersionSupported(value string) bool {
 	v, ok := parseServeVersion(value)
 	return ok && (v[0] > 2025 || v[0] == 2025 && (v[1] > 9 || v[1] == 9 && v[2] >= 0))
 }

@@ -26,19 +26,19 @@ func keyLabel(key interface{}) string {
 	return fmt.Sprint(key)
 }
 
-// reportKey makes input feedback visible for one second after each key press.
-func (a *App) reportKey(key, action string) {
+// ReportKey makes input feedback visible for one second after each key press.
+func (a *App) ReportKey(key, action string) {
 	if action == "" {
 		action = "unbound"
 	}
 	a.S.KeyFeedback = key
 	a.S.KeyFeedbackAction = action
 	a.S.KeyFeedbackExpires = time.Now().Add(time.Second)
-	a.feedbackActive.Store(true)
+	a.FeedbackActive.Store(true)
 }
 
-// handleKey reports the action that was actually available and carried out.
-func (a *App) handleKey(key string, action func() error) error {
+// HandleKey reports the action that was actually available and carried out.
+func (a *App) HandleKey(key string, action func() error) error {
 	textEntry := a.textEntryActive()
 	// Hint pagination should change pages immediately without showing input
 	// feedback, even when the previous key's feedback is still visible. Resolve
@@ -46,31 +46,31 @@ func (a *App) handleKey(key string, action func() error) error {
 	if a.isConfiguredKey(key, "global", "hint_next_page") && !textEntry {
 		err := action()
 		a.S.KeyFeedbackExpires = time.Time{}
-		a.feedbackActive.Store(false)
+		a.FeedbackActive.Store(false)
 		return err
 	}
 	label := "unbound"
 	var before feedbackSnapshot
 	if !textEntry {
-		label = a.keyAction(key)
+		label = a.KeyAction(key)
 		before = a.feedbackState()
 	}
 	err := action()
-	if a.exitRequested.Load() {
+	if a.ExitRequested.Load() {
 		// Returning ErrQuit directly avoids waiting for another UI update or
 		// displaying a one-second footer hint before the terminal closes.
-		return a.quitResult(err)
+		return a.QuitResult(err)
 	}
 	if textEntry {
 		a.S.KeyFeedbackExpires = time.Time{}
-		a.feedbackActive.Store(false)
+		a.FeedbackActive.Store(false)
 		return err
 	}
 	if err != nil || label != "unbound" &&
 		a.feedbackState() == before && feedbackRequiresChange(label) {
 		label = "unbound"
 	}
-	a.reportKey(key, label)
+	a.ReportKey(key, label)
 	return err
 }
 
@@ -164,14 +164,14 @@ func (a *App) textEntryActive() bool {
 	return false
 }
 
-// keyAction describes a configured action that is currently available. Key
+// KeyAction describes a configured action that is currently available. Key
 // combinations are defined solely by the configured keymap; text entry is the
 // only generic fallback because it represents input rather than a shortcut.
-func (a *App) keyAction(key string) string {
+func (a *App) KeyAction(key string) string {
 	key = normalizedBindingKey(key)
 	for _, binding := range a.configuredBindings()[key] {
-		if a.aliasAvailable(binding.section, binding.action) {
-			return aliasActionName(binding.section, binding.action)
+		if a.AliasAvailable(binding.section, binding.action) {
+			return AliasActionName(binding.section, binding.action)
 		}
 	}
 	if a.textEntryActive() && utf8.RuneCountInString(key) == 1 {

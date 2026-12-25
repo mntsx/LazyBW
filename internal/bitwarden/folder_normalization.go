@@ -23,9 +23,9 @@ func isVirtualNoFolder(folder map[string]any) bool {
 	}
 }
 
-// withoutVirtualNoFolder drops the virtual filter from a CLI folder snapshot.
+// WithoutVirtualNoFolder drops the virtual filter from a CLI folder snapshot.
 // Both startup and remote verification must use the same normalization.
-func withoutVirtualNoFolder(folders []map[string]any) []map[string]any {
+func WithoutVirtualNoFolder(folders []map[string]any) []map[string]any {
 	if folders == nil {
 		return nil
 	}

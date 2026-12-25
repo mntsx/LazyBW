@@ -63,7 +63,7 @@ func (c *Client) CompareRemoteState(
 // SyncedSnapshot reads the canonical CLI lists after a server synchronization.
 // The response from bw edit/create is not always identical to later bw list.
 func (c *Client) SyncedSnapshot(ctx context.Context) (*RemoteReview, error) {
-	if _, err := c.ses(ctx, "sync"); err != nil {
+	if _, err := c.Ses(ctx, "sync"); err != nil {
 		return nil, fmt.Errorf("remote verification sync: %w", err)
 	}
 	var items, folders map[string]map[string]any
@@ -72,11 +72,11 @@ func (c *Client) SyncedSnapshot(ctx context.Context) (*RemoteReview, error) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		items, itemErr = c.verificationList(ctx, "items", true)
+		items, itemErr = c.VerificationList(ctx, "items", true)
 	}()
 	go func() {
 		defer wg.Done()
-		folders, folderErr = c.verificationList(ctx, "folders", false)
+		folders, folderErr = c.VerificationList(ctx, "folders", false)
 	}()
 	wg.Wait()
 	if itemErr != nil {
@@ -199,11 +199,11 @@ func decodeValidatedList(raw []byte, entity string) ([]map[string]any, error) {
 	return result, nil
 }
 
-// verificationList loads remote entries and seals secrets immediately after JSON decoding.
-func (c *Client) verificationList(
+// VerificationList loads remote entries and seals secrets immediately after JSON decoding.
+func (c *Client) VerificationList(
 	ctx context.Context, entity string, sealItems bool,
 ) (map[string]map[string]any, error) {
-	raw, err := c.ses(ctx, "list", entity)
+	raw, err := c.Ses(ctx, "list", entity)
 	if err != nil {
 		return nil, fmt.Errorf("remote verification %s: %w", entity, err)
 	}

@@ -14,11 +14,11 @@ import (
 	"strings"
 )
 
-const profileDataFile = "data.json"
+const ProfileDataFile = "data.json"
 const cachedLoginMetadataFile = ".lazybw.json"
 const cachedLoginDisabledFile = ".disabled"
 
-type cachedLoginMetadata struct {
+type CachedLoginMetadata struct {
 	Generation string `json:"generation"`
 	ClientID   string `json:"client_id"`
 	UserID     string `json:"user_id"`
@@ -50,11 +50,11 @@ func (c *Client) enableCachedLogins() {
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		return
 	}
-	lock, err := lockSession(directory, false)
+	lock, err := LockSession(directory, false)
 	if err != nil {
 		return
 	}
-	defer releaseSessionLock(lock)
+	defer ReleaseSessionLock(lock)
 	_ = os.Remove(filepath.Join(directory, cachedLoginDisabledFile))
 }
 
@@ -78,11 +78,11 @@ func (c *Client) clearCachedLogins() {
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		return
 	}
-	lock, err := lockSession(directory, false)
+	lock, err := LockSession(directory, false)
 	if err != nil {
 		return
 	}
-	defer releaseSessionLock(lock)
+	defer ReleaseSessionLock(lock)
 	entries, err := os.ReadDir(directory)
 	if err == nil {
 		for _, entry := range entries {
@@ -91,7 +91,7 @@ func (c *Client) clearCachedLogins() {
 			}
 		}
 	}
-	_ = writePrivateFile(filepath.Join(directory, cachedLoginDisabledFile), []byte("disabled\n"))
+	_ = WritePrivateFile(filepath.Join(directory, cachedLoginDisabledFile), []byte("disabled\n"))
 }
 
 func (c *Client) restoreCachedLogin(ctx context.Context, profile, region string) (map[string]any, bool) {
@@ -105,11 +105,11 @@ func (c *Client) restoreCachedLogin(ctx context.Context, profile, region string)
 	if err := os.MkdirAll(filepath.Join(root, "cached-logins"), 0700); err != nil {
 		return nil, false
 	}
-	lock, err := lockSession(filepath.Join(root, "cached-logins"), false)
+	lock, err := LockSession(filepath.Join(root, "cached-logins"), false)
 	if err != nil {
 		return nil, false
 	}
-	defer releaseSessionLock(lock)
+	defer ReleaseSessionLock(lock)
 	if _, err := os.Stat(filepath.Join(root, "cached-logins", cachedLoginDisabledFile)); err == nil {
 		return nil, false
 	}
@@ -117,7 +117,7 @@ func (c *Client) restoreCachedLogin(ctx context.Context, profile, region string)
 	if err != nil || metadata.ClientID != expectedID || metadata.UserID != strings.TrimPrefix(expectedID, "user.") {
 		return nil, false
 	}
-	if err := writePrivateFile(filepath.Join(profile, profileDataFile), data); err != nil {
+	if err := WritePrivateFile(filepath.Join(profile, ProfileDataFile), data); err != nil {
 		return nil, false
 	}
 	c.mu.Lock()
@@ -125,12 +125,12 @@ func (c *Client) restoreCachedLogin(ctx context.Context, profile, region string)
 	c.mu.Unlock()
 	b, err := c.rawCLI(ctx, "status")
 	if err != nil {
-		_ = os.Remove(filepath.Join(profile, profileDataFile))
+		_ = os.Remove(filepath.Join(profile, ProfileDataFile))
 		return nil, false
 	}
 	status, err := decodeObject(b, "bw status")
 	if err != nil || status["status"] != "locked" || fmt.Sprint(status["userId"]) != metadata.UserID {
-		_ = os.Remove(filepath.Join(profile, profileDataFile))
+		_ = os.Remove(filepath.Join(profile, ProfileDataFile))
 		return nil, false
 	}
 	return status, true
@@ -156,7 +156,7 @@ func (c *Client) persistLockedLogin(ctx context.Context, clientID string, knownL
 		}
 		userID = fmt.Sprint(status["userId"])
 	}
-	data, err := readPrivateFile(filepath.Join(profile, profileDataFile))
+	data, err := ReadPrivateFile(filepath.Join(profile, ProfileDataFile))
 	if err != nil {
 		return
 	}
@@ -169,11 +169,11 @@ func (c *Client) persistLockedLogin(ctx context.Context, clientID string, knownL
 	if err := os.MkdirAll(cacheRoot, 0700); err != nil {
 		return
 	}
-	lock, err := lockSession(cacheRoot, false)
+	lock, err := LockSession(cacheRoot, false)
 	if err != nil {
 		return
 	}
-	defer releaseSessionLock(lock)
+	defer ReleaseSessionLock(lock)
 	if _, err := os.Stat(filepath.Join(cacheRoot, cachedLoginDisabledFile)); err == nil {
 		return
 	}
@@ -188,18 +188,18 @@ func (c *Client) persistLockedLogin(ctx context.Context, clientID string, knownL
 		return
 	}
 	hash := sha256.Sum256(data)
-	metadata := cachedLoginMetadata{
+	metadata := CachedLoginMetadata{
 		Generation: generation, ClientID: clientID, UserID: userID,
 		DataHash: hex.EncodeToString(hash[:]),
 	}
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		return
 	}
-	if err := writePrivateFile(filepath.Join(directory, profileDataFile), data); err != nil {
+	if err := WritePrivateFile(filepath.Join(directory, ProfileDataFile), data); err != nil {
 		return
 	}
 	encoded, err := json.Marshal(metadata)
-	if err != nil || writePrivateFile(filepath.Join(directory, cachedLoginMetadataFile), encoded) != nil {
+	if err != nil || WritePrivateFile(filepath.Join(directory, cachedLoginMetadataFile), encoded) != nil {
 		return
 	}
 	c.mu.Lock()
@@ -207,27 +207,27 @@ func (c *Client) persistLockedLogin(ctx context.Context, clientID string, knownL
 	c.mu.Unlock()
 }
 
-func readCachedLogin(directory string) (cachedLoginMetadata, []byte, error) {
-	metadataData, err := readPrivateFile(filepath.Join(directory, cachedLoginMetadataFile))
+func readCachedLogin(directory string) (CachedLoginMetadata, []byte, error) {
+	metadataData, err := ReadPrivateFile(filepath.Join(directory, cachedLoginMetadataFile))
 	if err != nil {
-		return cachedLoginMetadata{}, nil, err
+		return CachedLoginMetadata{}, nil, err
 	}
-	var metadata cachedLoginMetadata
+	var metadata CachedLoginMetadata
 	if json.Unmarshal(metadataData, &metadata) != nil || metadata.Generation == "" || metadata.ClientID == "" || metadata.UserID == "" {
-		return cachedLoginMetadata{}, nil, errors.New("invalid cached login metadata")
+		return CachedLoginMetadata{}, nil, errors.New("invalid cached login metadata")
 	}
-	data, err := readPrivateFile(filepath.Join(directory, profileDataFile))
+	data, err := ReadPrivateFile(filepath.Join(directory, ProfileDataFile))
 	if err != nil {
-		return cachedLoginMetadata{}, nil, err
+		return CachedLoginMetadata{}, nil, err
 	}
 	hash := sha256.Sum256(data)
 	if metadata.DataHash == "" || metadata.DataHash != hex.EncodeToString(hash[:]) || !json.Valid(data) {
-		return cachedLoginMetadata{}, nil, errors.New("invalid cached login data")
+		return CachedLoginMetadata{}, nil, errors.New("invalid cached login data")
 	}
 	return metadata, data, nil
 }
 
-func readPrivateFile(path string) ([]byte, error) {
+func ReadPrivateFile(path string) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
 		if err == nil {
@@ -243,7 +243,7 @@ func readPrivateFile(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(file, 32<<20))
 }
 
-func writePrivateFile(path string, data []byte) error {
+func WritePrivateFile(path string, data []byte) error {
 	directory := filepath.Dir(path)
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		return err
@@ -294,7 +294,7 @@ func (c *Client) persistDevice(region string, data []byte) {
 	}
 	encoded, err := json.Marshal(sanitized)
 	if err == nil {
-		_ = writePrivateFile(device, encoded)
+		_ = WritePrivateFile(device, encoded)
 	}
 	_ = directory
 }
@@ -327,11 +327,11 @@ func (c *Client) restoreDevice(profile, region string) {
 	if device == "" {
 		return
 	}
-	data, err := readPrivateFile(device)
+	data, err := ReadPrivateFile(device)
 	if err != nil || !json.Valid(data) {
 		return
 	}
 	// The CLI stores appId in its profile JSON. A device file contains only the
 	// matching object path, so it never carries account data, tokens, or keys.
-	_ = writePrivateFile(filepath.Join(profile, profileDataFile), data)
+	_ = WritePrivateFile(filepath.Join(profile, ProfileDataFile), data)
 }
