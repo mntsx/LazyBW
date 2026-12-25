@@ -63,7 +63,7 @@ func (c *Client) CompareRemoteState(
 // SyncedSnapshot reads the canonical CLI lists after a server synchronization.
 // The response from bw edit/create is not always identical to later bw list.
 func (c *Client) SyncedSnapshot(ctx context.Context) (*RemoteReview, error) {
-	if _, err := c.Ses(ctx, "sync"); err != nil {
+	if err := c.sync(ctx); err != nil {
 		return nil, fmt.Errorf("remote verification sync: %w", err)
 	}
 	var items, folders map[string]map[string]any

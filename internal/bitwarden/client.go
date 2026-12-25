@@ -248,6 +248,15 @@ func (c *Client) raw(ctx context.Context, args ...string) ([]byte, error) {
 func (c *Client) Ses(ctx context.Context, args ...string) ([]byte, error) {
 	return c.Call(ctx, "bw "+strings.Join(args, " "), args, nil, nil, true)
 }
+
+// sync downloads the vault again. Without --force, bw skips the download when
+// the server's last change is not newer than its own last sync by the local
+// clock. That misses recent changes from other devices, and then records the
+// sync as done, so a push could overwrite them.
+func (c *Client) sync(ctx context.Context) error {
+	_, err := c.Call(ctx, "bw sync", []string{"sync", "--force"}, nil, nil, true)
+	return err
+}
 func (c *Client) rawCLI(ctx context.Context, args ...string) ([]byte, error) {
 	return c.callCLI(ctx, "bw "+strings.Join(args, " "), args, nil, nil, false, "")
 }
@@ -1034,7 +1043,7 @@ func (c *Client) Close(ctx context.Context) {
 // Snapshot loads independent lists concurrently and encrypts hidden values on receipt.
 func (c *Client) Snapshot(ctx context.Context) ([]*vault.Item, []map[string]any, []map[string]any, error) {
 	// The CLI may otherwise return cached data and overwrite a newer backup.
-	if _, err := c.Ses(ctx, "sync"); err != nil {
+	if err := c.sync(ctx); err != nil {
 		return nil, nil, nil, err
 	}
 	var wg sync.WaitGroup

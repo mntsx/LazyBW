@@ -270,7 +270,7 @@ func (b *BWServeBackend) call(ctx context.Context, args []string, body any) ([]b
 	case "status":
 		method, path = http.MethodGet, "/status"
 	case "sync":
-		method, path = http.MethodPost, "/sync"
+		method, path = http.MethodPost, "/sync?force=true"
 	case "lock":
 		method, path = http.MethodPost, "/lock"
 	case "list":

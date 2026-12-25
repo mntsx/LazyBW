@@ -51,7 +51,7 @@ func TestSnapshotRejectsMalformedCLILists(t *testing.T) {
 				}
 			}
 			calls := runner.getCalls()
-			if len(calls) == 0 || calls[0] != "sync" {
+			if len(calls) == 0 || calls[0] != "sync --force" {
 				t.Fatalf("snapshot must synchronize first: %v", calls)
 			}
 		})
@@ -60,7 +60,7 @@ func TestSnapshotRejectsMalformedCLILists(t *testing.T) {
 
 // TestSnapshotNeverUsesCacheWhenSyncFails prevents stale-backup writes.
 func TestSnapshotNeverUsesCacheWhenSyncFails(t *testing.T) {
-	runner := &verificationRunner{items: `[]`, folders: `[]`, fail: "sync"}
+	runner := &verificationRunner{items: `[]`, folders: `[]`, fail: "sync --force"}
 	client, err := bitwarden.NewClient(runner)
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestSnapshotNeverUsesCacheWhenSyncFails(t *testing.T) {
 	if _, _, _, err := client.Snapshot(context.Background()); err == nil {
 		t.Fatal("a failed remote sync must not authorize a snapshot")
 	}
-	if calls := runner.getCalls(); len(calls) != 1 || calls[0] != "sync" {
+	if calls := runner.getCalls(); len(calls) != 1 || calls[0] != "sync --force" {
 		t.Fatalf("cached lists must not be read after sync failure: %v", calls)
 	}
 }

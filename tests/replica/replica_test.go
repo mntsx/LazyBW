@@ -36,7 +36,7 @@ func (runner *replicationRunner) Run(_ context.Context, args []string, _ []byte,
 			server = `"https://vault.bitwarden.com","userId":"old-account"`
 		}
 		return []byte(`{"status":"` + status + `","serverUrl":` + server + `}`), nil, 0, nil
-	case "login --apikey", "logout", "sync":
+	case "login --apikey", "logout", "sync --force":
 		return nil, nil, 0, nil
 	case "unlock --raw --passwordenv LAZYBW_MASTER_PASSWORD":
 		return []byte("session-token"), nil, 0, nil
@@ -113,7 +113,7 @@ func TestRunCreatesLatestPersonalReplica(t *testing.T) {
 	runner.mu.Lock()
 	calls := strings.Join(runner.calls, "\n")
 	runner.mu.Unlock()
-	for _, expected := range []string{"login --apikey", "unlock --raw --passwordenv LAZYBW_MASTER_PASSWORD", "sync"} {
+	for _, expected := range []string{"login --apikey", "unlock --raw --passwordenv LAZYBW_MASTER_PASSWORD", "sync --force"} {
 		if !strings.Contains(calls, expected) {
 			t.Fatalf("missing %q in calls:\n%s", expected, calls)
 		}

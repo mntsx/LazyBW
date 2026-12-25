@@ -21,7 +21,7 @@ type readbackRunner struct {
 func (r *readbackRunner) Run(_ context.Context, args []string, _ []byte,
 	_ []string) ([]byte, []byte, int, error) {
 	switch strings.Join(args, " ") {
-	case "sync":
+	case "sync --force":
 		return []byte(`{}`), nil, 0, nil
 	case "list folders":
 		return []byte(`[]`), nil, 0, nil

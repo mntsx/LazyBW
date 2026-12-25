@@ -30,7 +30,7 @@ func (r *verificationRunner) Run(
 		return nil, []byte("network unavailable"), 1, nil
 	}
 	switch name {
-	case "sync":
+	case "sync --force":
 		return []byte(`{}`), nil, 0, nil
 	case "list items":
 		return []byte(r.items), nil, 0, nil
@@ -82,7 +82,7 @@ func TestVerifyRemoteState(t *testing.T) {
 		t.Fatalf("same state must pass: %v", err)
 	}
 	calls := r.getCalls()
-	if len(calls) != 3 || calls[0] != "sync" ||
+	if len(calls) != 3 || calls[0] != "sync --force" ||
 		!((calls[1] == "list items" && calls[2] == "list folders") ||
 			(calls[1] == "list folders" && calls[2] == "list items")) {
 		t.Fatalf("unexpected verification commands: %v", calls)
@@ -121,7 +121,7 @@ func TestVerifyRemoteState(t *testing.T) {
 	}
 	r.items = `[{"id":"a","name":"A","revisionDate":"2026-01-01","login":{"password":"secret"},"_unused":null}]`
 	r.folders = `[{"id":"folder","name":"Personal"}]`
-	for _, command := range []string{"sync", "list items", "list folders"} {
+	for _, command := range []string{"sync --force", "list items", "list folders"} {
 		t.Run("fail "+command, func(t *testing.T) {
 			r.fail = command
 			err := c.VerifyRemoteState(ctx, originalItems, originalFolders)
