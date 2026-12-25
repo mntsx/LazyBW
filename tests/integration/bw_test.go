@@ -4,7 +4,8 @@
 // executable and a real Bitwarden account. Nothing here is mocked.
 //
 // The tests write to the vault, so they need an account created for testing.
-// They only modify and delete entries whose name starts with entryPrefix.
+// They only modify and delete entries whose name starts with entryPrefix. Linux
+// is required, as for LazyBW itself.
 //
 //	TEST_BITWARDEN_CLIENT_ID=user.xxxx \
 //	TEST_BITWARDEN_CLIENT_SECRET=xxxx \
@@ -21,7 +22,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -107,26 +110,31 @@ func TestBitwardenCLI(t *testing.T) {
 			t.Run("name only items", func(t *testing.T) { nameOnlyItems(t, client) })
 			t.Run("custom fields", func(t *testing.T) { customFields(t, client) })
 			t.Run("folders", func(t *testing.T) { folderRoundTrip(t, client) })
+			t.Run("preserved data", func(t *testing.T) { preservedData(t, client) })
 			if mode == bitwarden.BackendBWServe {
-				t.Run("recover", func(t *testing.T) {
-					if err := client.RecoverServe(testContext(t)); err != nil {
-						t.Fatal(err)
-					}
-				})
+				// The server decides these, whichever backend is used.
+				t.Run("length limits", func(t *testing.T) { lengthLimits(t, client) })
+				t.Run("other device", func(t *testing.T) { otherDevice(t, client, a, configDir) })
+				t.Run("recover", func(t *testing.T) { recoverServe(t, client) })
 			}
 		})
 		t.Run(strings.ReplaceAll(string(mode), " ", "-")+"-close", func(t *testing.T) {
-			sessions, err := os.ReadDir(filepath.Join(configDir, "bitwarden", "sessions"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, session := range sessions {
-				if session.IsDir() {
-					t.Errorf("session profile %s survived Close", session.Name())
-				}
-			}
+			assertNoSessions(t, configDir)
 		})
 	}
+
+	// The compiled program, checked from outside by a second client.
+	t.Run("lazybw", func(t *testing.T) {
+		client := newClient(t, a, configDir, bitwarden.BackendBWServe)
+		if !t.Run("authenticate", func(t *testing.T) { authenticate(t, client, a, configDir, false) }) {
+			return
+		}
+		removeTestEntries(t, client)
+		t.Cleanup(func() { removeTestEntries(t, client) })
+		app := buildLazyBW(t, a)
+		t.Run("replicate", func(t *testing.T) { app.replicate(t, client, a) })
+		t.Run("interactive", func(t *testing.T) { app.interactive(t, client, a) })
+	})
 }
 
 func authenticate(t *testing.T, client *bitwarden.Client, a account, configDir string, firstLogin bool) {
@@ -138,6 +146,13 @@ func authenticate(t *testing.T, client *bitwarden.Client, a account, configDir s
 	if firstLogin {
 		if status["status"] != "unauthenticated" {
 			t.Fatalf("new profile status = %v, want unauthenticated", status["status"])
+		}
+		err := client.LoginUnauthenticated(ctx, a.clientID, "wrong-secret")
+		if err == nil {
+			t.Fatal("login accepted a wrong client secret")
+		}
+		if got, want := bitwarden.AuthenticationMessage(err, false), "Bitwarden rejected the client ID or client secret. Check the selected server"; got != want {
+			t.Errorf("wrong client secret message = %q, want %q (%v)", got, want, err)
 		}
 		if err := client.LoginUnauthenticated(ctx, a.clientID, a.clientSecret); err != nil {
 			t.Fatalf("API key login: %v (%s)", err, bitwarden.AuthenticationMessage(err, false))
@@ -285,6 +300,154 @@ func customFields(t *testing.T, client *bitwarden.Client) {
 	if !got["hidden"].Hidden || !got["linked"].Linked || got["linked"].LinkedID != 101 {
 		t.Error("custom field types were not preserved")
 	}
+}
+
+// preservedData edits an item holding data that LazyBW does not show. Bitwarden
+// replaces the whole item on each edit, so anything left out would be lost.
+func preservedData(t *testing.T, client *bitwarden.Client) {
+	const passkeyID = "b0d8a7e4-5f0c-4c57-9a55-1d5f0c2b7a01"
+	item := vault.NewItem(vault.Login, entryName(t), vault.LocalID(), client.Cipher)
+	item.Raw["login"] = map[string]any{
+		"username": "user", "password": "first password", "totp": "",
+		"uris": []any{map[string]any{"uri": "https://example.com", "match": 3}},
+		"fido2Credentials": []any{map[string]any{
+			"credentialId": passkeyID, "keyType": "public-key", "keyAlgorithm": "ECDSA", "keyCurve": "P-256",
+			"keyValue": "AAAA", "rpId": "example.com", "rpName": "Example", "userHandle": "AAAA",
+			"userName": "user", "userDisplayName": "User", "counter": "0", "discoverable": "true",
+			"creationDate": "2026-01-01T00:00:00.000Z",
+		}},
+	}
+	id := entryID(t, save(t, client, &vault.Change{Entity: "item", Kind: vault.New, After: item.Raw}))
+
+	edit := func(path []any, value string) map[string]any {
+		t.Helper()
+		before := snapshot(t, client).Items[id]
+		if before == nil {
+			t.Fatal("saved item is not listed")
+		}
+		edited := &vault.Item{Raw: vault.Clone(before), Cipher: client.Cipher}
+		if err := edited.Set(path, value); err != nil {
+			t.Fatal(err)
+		}
+		save(t, client, &vault.Change{Entity: "item", Kind: vault.Modified, Before: before, After: edited.Raw})
+		return snapshot(t, client).Items[id]
+	}
+
+	password := "ñandú 密码 😀 \"quoted\" \\ $HOME\tend"
+	raw := edit([]any{"login", "password"}, password)
+	assertFields(t, client, raw, item.Name(), map[string]string{"Username": "user", "Password": password})
+	login := raw["login"].(map[string]any)
+	passkeys, _ := login["fido2Credentials"].([]any)
+	if len(passkeys) != 1 || passkeys[0].(map[string]any)["credentialId"] != passkeyID {
+		t.Error("the passkey was lost")
+	}
+	uris, _ := login["uris"].([]any)
+	if len(uris) != 1 || uris[0].(map[string]any)["match"] != float64(3) {
+		t.Error("the website match rule was lost")
+	}
+	if history, _ := raw["passwordHistory"].([]any); len(history) != 1 {
+		t.Errorf("password history has %d entries, want the replaced password", len(history))
+	}
+
+	raw = edit([]any{"login", "username"}, "")
+	assertFields(t, client, raw, item.Name(), map[string]string{"Username": "", "Password": password})
+}
+
+// lengthLimits checks LazyBW's own limits against those the server enforces.
+func lengthLimits(t *testing.T, client *bitwarden.Client) {
+	const block = 16 // Encrypted text grows in blocks of this many bytes.
+	for _, limit := range []struct {
+		name string
+		path []any
+		size int
+	}{
+		{"name", []any{"name"}, vault.Schema().EditableTextLimits.ItemName},
+		{"username", []any{"login", "username"}, 1000},
+		{"password", []any{"login", "password"}, 5000},
+		{"notes", []any{"notes"}, 10000},
+	} {
+		create := func(length int) error {
+			item := vault.NewItem(vault.Login, entryName(t), vault.LocalID(), client.Cipher)
+			value := entryPrefix + strings.Repeat("x", length-len(entryPrefix))
+			if err := item.Set(limit.path, value); err != nil {
+				t.Fatal(err)
+			}
+			_, err := client.Save(testContext(t), &vault.Change{Entity: "item", Kind: vault.New, After: item.Raw})
+			return err
+		}
+		longest := vault.PlaintextByteLimit(limit.size)
+		if err := create(longest); err != nil {
+			t.Errorf("%s: LazyBW allows %d bytes but Bitwarden rejects them: %v", limit.name, longest, err)
+		}
+		if err := create(longest + block); err == nil {
+			t.Errorf("%s: LazyBW stops at %d bytes but Bitwarden accepts more", limit.name, longest)
+		}
+	}
+}
+
+// otherDevice checks that changes made elsewhere are noticed before a push.
+func otherDevice(t *testing.T, client *bitwarden.Client, a account, configDir string) {
+	ctx := testContext(t)
+	item := vault.NewItem(vault.Login, entryName(t), vault.LocalID(), client.Cipher)
+	id := entryID(t, save(t, client, &vault.Change{Entity: "item", Kind: vault.New, After: item.Raw}))
+	loaded := snapshot(t, client)
+
+	other := newClient(t, a, configDir, bitwarden.BackendBWServe)
+	authenticate(t, other, a, configDir, false)
+	before := snapshot(t, other).Items[id]
+	if before == nil {
+		t.Fatal("the other device does not see the item")
+	}
+	edited := &vault.Item{Raw: vault.Clone(before), Cipher: other.Cipher}
+	if err := edited.Set([]any{"login", "username"}, "other device"); err != nil {
+		t.Fatal(err)
+	}
+	save(t, other, &vault.Change{Entity: "item", Kind: vault.Modified, Before: before, After: edited.Raw})
+	if err := client.VerifyRemoteState(ctx, loaded.Items, loaded.Folders); !errors.Is(err, bitwarden.ErrRemoteChanged) {
+		t.Errorf("edit from another device: %v, want %v", err, bitwarden.ErrRemoteChanged)
+	}
+
+	save(t, other, &vault.Change{Entity: "item", Kind: vault.Deleted, Before: before})
+	review, err := client.CompareRemoteState(ctx, loaded.Items, loaded.Folders)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(review.Differences) != 1 || review.Differences[0].Kind != vault.Deleted {
+		t.Errorf("a deletion from another device was reported as %d differences", len(review.Differences))
+	}
+}
+
+// recoverServe kills the bw serve process and expects the vault to be readable
+// again without the master password.
+func recoverServe(t *testing.T, client *bitwarden.Client) {
+	killed := false
+	processes, err := filepath.Glob("/proc/[0-9]*/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range processes {
+		pid, _ := strconv.Atoi(filepath.Base(filepath.Dir(file)))
+		status, err := os.ReadFile(file)
+		if err != nil || !strings.Contains(string(status), fmt.Sprintf("\nPPid:\t%d\n", os.Getpid())) {
+			continue
+		}
+		if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+			t.Fatal(err)
+		}
+		killed = true
+	}
+	if !killed {
+		t.Fatal("no bw serve process was found")
+	}
+	for deadline := time.Now().Add(10 * time.Second); client.ServeRunning(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the end of bw serve was not noticed")
+		}
+	}
+	if err := client.RecoverServe(testContext(t)); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+	snapshot(t, client)
 }
 
 func folderRoundTrip(t *testing.T, client *bitwarden.Client) {

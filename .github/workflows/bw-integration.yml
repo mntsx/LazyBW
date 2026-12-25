@@ -8,8 +8,9 @@ on:
   push:
     branches: [master, develop]
     paths:
-      - internal/bitwarden/**
-      - internal/vault/**
+      - cmd/**
+      - internal/**
+      - go.mod
       - tests/integration/**
       - .github/workflows/bw-integration.yml
   workflow_dispatch:
