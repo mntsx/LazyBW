@@ -1,0 +1,66 @@
+name: Bitwarden CLI integration
+
+# Runs the integration tests with the latest bw release and a real Bitwarden
+# test account. GitHub only starts scheduled runs from the default branch.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  push:
+    branches: [master, develop]
+    paths:
+      - internal/bitwarden/**
+      - internal/vault/**
+      - tests/integration/**
+      - .github/workflows/bw-integration.yml
+  workflow_dispatch:
+    inputs:
+      bw_version:
+        description: bw version to test
+        default: latest
+
+permissions:
+  contents: read
+
+# All runs share one vault.
+concurrency:
+  group: bw-integration
+
+jobs:
+  integration:
+    # Forks do not have the test account secrets.
+    if: github.repository == 'mntsx/lazybw'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Install bw
+        env:
+          BW_VERSION: ${{ inputs.bw_version || 'latest' }}
+        run: |
+          npm install --global "@bitwarden/cli@${BW_VERSION}"
+          version="$(bw --version)"
+          echo "Tested with bw ${version}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Run unit tests
+        run: go test ./...
+
+      - name: Run integration tests
+        env:
+          TEST_BITWARDEN_CLIENT_ID: ${{ secrets.TEST_BITWARDEN_CLIENT_ID }}
+          TEST_BITWARDEN_CLIENT_SECRET: ${{ secrets.TEST_BITWARDEN_CLIENT_SECRET }}
+          TEST_BITWARDEN_MASTER_PASSWORD: ${{ secrets.TEST_BITWARDEN_MASTER_PASSWORD }}
+          # Repository variable: "us" (default) or "eu".
+          TEST_BITWARDEN_REGION: ${{ vars.TEST_BITWARDEN_REGION }}
+        run: go test -tags integration -count=1 -timeout 25m -v ./tests/integration/
