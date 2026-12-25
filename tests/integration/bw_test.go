@@ -366,22 +366,29 @@ func lengthLimits(t *testing.T, client *bitwarden.Client) {
 		{"password", []any{"login", "password"}, 5000},
 		{"notes", []any{"notes"}, 10000},
 	} {
-		create := func(length int) error {
+		accepts := func(length int) bool {
 			item := vault.NewItem(vault.Login, entryName(t), vault.LocalID(), client.Cipher)
 			value := entryPrefix + strings.Repeat("x", length-len(entryPrefix))
 			if err := item.Set(limit.path, value); err != nil {
 				t.Fatal(err)
 			}
 			_, err := client.Save(testContext(t), &vault.Change{Entity: "item", Kind: vault.New, After: item.Raw})
-			return err
+			return err == nil
 		}
 		longest := vault.PlaintextByteLimit(limit.size)
-		if err := create(longest); err != nil {
-			t.Errorf("%s: LazyBW allows %d bytes but Bitwarden rejects them: %v", limit.name, longest, err)
+		if accepts(longest) && !accepts(longest+block) {
+			continue
 		}
-		if err := create(longest + block); err == nil {
-			t.Errorf("%s: LazyBW stops at %d bytes but Bitwarden accepts more", limit.name, longest)
+		// Find the server's limit, in blocks, to report it.
+		low, high := (len(entryPrefix)+block)/block, 4*(longest+1)/block
+		for high-low > 1 {
+			if middle := (low + high) / 2; accepts(middle*block - 1) {
+				low = middle
+			} else {
+				high = middle
+			}
 		}
+		t.Errorf("%s: LazyBW allows %d bytes but Bitwarden allows %d", limit.name, longest, low*block-1)
 	}
 }
 
