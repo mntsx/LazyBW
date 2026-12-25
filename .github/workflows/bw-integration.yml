@@ -11,7 +11,7 @@ on:
       - cmd/**
       - internal/**
       - go.mod
-      - tests/integration/**
+      - tests/**
       - .github/workflows/bw-integration.yml
   workflow_dispatch:
     inputs:
