@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -873,6 +874,12 @@ func (c *Client) Unlock(ctx context.Context, password string) error {
 		b, err := serve.request(ctx, "POST", "/unlock", map[string]string{"password": password})
 		if err != nil {
 			c.invalidateProfileStatus(profile)
+			// serve answers 400 to a rejected command. Report it as the CLI does,
+			// so that a wrong master password gets the same message.
+			var failure *CLIError
+			if errors.As(err, &failure) && failure.Code == http.StatusBadRequest {
+				return &CLIError{"bw unlock", failure.Category, failure.Code}
+			}
 			return err
 		}
 		defer func() {
