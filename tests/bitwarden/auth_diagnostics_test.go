@@ -30,6 +30,7 @@ func TestAPIErrorClassificationNeverMislabelsUnknownErrors(t *testing.T) {
 	}{
 		{"unknown", "", "Some unexpected exception", "unknown reason", "Invalid client"},
 		{"reported in stdout", `{"error":"invalid_client"}`, "", "rejected the client ID", "unknown reason"},
+		{"reported by bw", "", "client_id or client_secret is incorrect. Try again.", "rejected the client ID", "unknown reason"},
 		{"network", "", "getaddrinfo ENOTFOUND identity.bitwarden.com", "Connection failed", "client ID"},
 		{"rate limiting", "", "429 Too Many Requests", "limiting login", "client ID"},
 		{"auth required", "", "not logged in", "not authenticated", "Invalid client"},

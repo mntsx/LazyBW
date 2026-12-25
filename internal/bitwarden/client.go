@@ -75,6 +75,8 @@ func category(stderr []byte) string {
 	case strings.Contains(s, "invalid_client") ||
 		strings.Contains(s, "invalid client") ||
 		strings.Contains(s, "invalid_grant") ||
+		strings.Contains(s, "client_id") ||
+		strings.Contains(s, "client_secret") ||
 		strings.Contains(s, "invalid api key") ||
 		strings.Contains(s, "invalid credentials"):
 		return "invalid credentials"
