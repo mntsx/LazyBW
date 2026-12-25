@@ -376,31 +376,26 @@ func preservedData(t *testing.T, client *bitwarden.Client) {
 	assertFields(t, client, raw, item.Name(), map[string]string{"Username": "", "Password": password})
 }
 
-// lengthLimits checks LazyBW's own limits against those the server enforces.
+// lengthLimits saves the longest texts that LazyBW lets the user write. The
+// server may accept longer ones: that does not break anything.
 func lengthLimits(t *testing.T, client *bitwarden.Client) {
-	const block = 16 // Encrypted text grows in blocks of this many bytes.
 	for _, limit := range []struct {
-		name string
 		path []any
 		size int
 	}{
-		{"name", []any{"name"}, vault.Schema().EditableTextLimits.ItemName},
-		{"username", []any{"login", "username"}, 1000},
-		{"password", []any{"login", "password"}, 5000},
-		{"notes", []any{"notes"}, 10000},
+		{[]any{"name"}, vault.Schema().EditableTextLimits.ItemName},
+		{[]any{"login", "username"}, 1000},
+		{[]any{"login", "password"}, 5000},
+		{[]any{"notes"}, 10000},
 	} {
-		accepts := func(length int) bool {
-			item := vault.NewItem(vault.Login, entryName(t), vault.LocalID(), client.Cipher)
-			value := entryPrefix + strings.Repeat("x", length-len(entryPrefix))
-			if err := item.Set(limit.path, value); err != nil {
-				t.Fatal(err)
-			}
-			_, err := client.Save(testContext(t), &vault.Change{Entity: "item", Kind: vault.New, After: item.Raw})
-			return err == nil
+		item := vault.NewItem(vault.Login, entryName(t), vault.LocalID(), client.Cipher)
+		length := vault.PlaintextByteLimit(limit.size)
+		value := entryPrefix + strings.Repeat("x", length-len(entryPrefix))
+		if err := item.Set(limit.path, value); err != nil {
+			t.Fatal(err)
 		}
-		longest := vault.PlaintextByteLimit(limit.size)
-		for _, length := range []int{longest, longest + block, 2 * longest, 4 * longest} {
-			t.Logf("%s: %d bytes accepted: %v", limit.name, length, accepts(length))
+		if _, err := client.Save(testContext(t), &vault.Change{Entity: "item", Kind: vault.New, After: item.Raw}); err != nil {
+			t.Errorf("%v: LazyBW allows %d bytes but Bitwarden rejects them: %v", limit.path, length, err)
 		}
 	}
 }
