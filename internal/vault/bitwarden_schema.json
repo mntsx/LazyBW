@@ -333,7 +333,7 @@
           "name": "Fingerprint",
           "path": [
             "sshKey",
-            "fingerprint"
+            "keyFingerprint"
           ],
           "encrypted_limit": 1000
         },

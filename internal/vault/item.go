@@ -172,7 +172,7 @@ func (i *Item) Subtitle() string {
 		m := section(i.Raw, "identity")
 		return strings.TrimSpace(stringValue(m["firstName"]) + " " + stringValue(m["lastName"]))
 	case SSHKey:
-		return stringValue(section(i.Raw, "sshKey")["fingerprint"])
+		return stringValue(section(i.Raw, "sshKey")["keyFingerprint"])
 	default:
 		// Secure Notes use the first line, like other item previews. The
 		// renderer masks it if master-password reprompt has not passed.
@@ -200,7 +200,7 @@ func (i *Item) MaskedSubtitle() string {
 		return Mask(strings.TrimSpace(stringValue(section(i.Raw, "identity")["firstName"]) +
 			" " + stringValue(section(i.Raw, "identity")["lastName"])))
 	case SSHKey:
-		return Mask(section(i.Raw, "sshKey")["fingerprint"])
+		return Mask(section(i.Raw, "sshKey")["keyFingerprint"])
 	default:
 		// Mask sealed notes directly, without decrypting them for the list.
 		return Mask(i.Raw["notes"])

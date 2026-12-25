@@ -30,7 +30,7 @@ func TestFieldDefinitionsCarryBitwardenEncryptedLimits(t *testing.T) {
 		},
 		vault.SSHKey: {
 			"sshKey.privateKey": 5000, "sshKey.publicKey": 5000,
-			"sshKey.fingerprint": 1000, "notes": 10000,
+			"sshKey.keyFingerprint": 1000, "notes": 10000,
 		},
 	}
 	for itemType, expected := range limits {
